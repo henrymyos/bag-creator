@@ -73,6 +73,8 @@ function _performSignOut(client, href) {
   // Clear all local auth tokens immediately so session is gone on next load
   localStorage.removeItem('bc_at');
   localStorage.removeItem('bc_rt');
+  // This account's bag and settings too, or the next login here starts with them and saves them as its own
+  ['bagCreatorState', 'bagCreatorSettings', 'bc_fc_assignments'].forEach(k => localStorage.removeItem(k));
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith('sb-') && key.includes('-auth-token')) localStorage.removeItem(key);
   }
