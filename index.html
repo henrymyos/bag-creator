@@ -364,6 +364,7 @@
 
     .disc-title-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
@@ -382,12 +383,13 @@
       color: var(--text);
       line-height: 1;
       margin-bottom: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-      flex: 1 1 auto;
+      flex: 1 1 100px;
     }
+    .keep-btn { min-width: 60px; height: 44px; padding: 0 12px; font: 600 14px 'Barlow', sans-serif; color: var(--muted); background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--r-pill); cursor: pointer; }
+    .keep-btn:hover { color: var(--text); }
+    .keep-btn[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+    .disc-card.kept { border-color: rgba(45,212,167,0.5); }
+    .refresh-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
     .refresh-btn {
       display: inline-flex;
       align-items: center;
@@ -603,6 +605,7 @@
     .bag-header-row {
       display: flex;
       justify-content: flex-end;
+      gap: 0.6rem;
       margin-bottom: 1.25rem;
     }
     .add-to-bag-btn {
@@ -622,6 +625,8 @@
       transition: background 0.15s, transform 0.1s;
     }
     .add-to-bag-btn:hover { background: rgba(45,212,167,0.2); transform: translateY(-1px); }
+    .new-bag-btn { background: var(--bg3); border-color: var(--border2); color: var(--text); }
+    .new-bag-btn:hover { background: var(--surface-3); }
     .add-to-bag-btn svg { width: 15px; height: 15px; }
 
     /* MODAL */
@@ -891,6 +896,7 @@
 
 <div class="bag-section">
   <div class="bag-header-row">
+    <button class="add-to-bag-btn new-bag-btn" id="new-bag-btn" type="button" title="Pick new discs, except the ones you keep">New bag</button>
     <button class="add-to-bag-btn" id="add-to-bag-btn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
       Add Discs to My Bag
@@ -923,6 +929,8 @@
 <footer>Flight numbers: Speed · Glide · Turn · Fade &nbsp;|&nbsp; Data based on manufacturer specs</footer>
  
 <script src="discs.js"></script>
+<script src="bag-fit.js"></script>
+<script src="undo.js"></script>
 <script>
  
 const TYPE_ORDER = ["putter","midrange","fairway","distance"];
@@ -934,7 +942,7 @@ const STAB_SCORE = { "very overstable": 4, overstable: 3, neutral: 2, understabl
 let dist = 300;
 const BAG_STATE_KEY = 'bagCreatorState';
 let currentBag = [];
-let lastBagSettings = null;
+let kept = new Set(); // keys of discs that survive every change but turning off their brand
 
 function discKey(d) {
   return `${d.brand}|${d.type}|${d.name}`;
@@ -952,162 +960,73 @@ function currentSettings() {
   };
 }
 
-function settingsMatch(a, b) {
-  if (!a || !b) return false;
-  if (a.dist !== b.dist) return false;
-  if (a.selectedBrands.length !== b.selectedBrands.length) return false;
-  if (a.selectedBrands.some((val, index) => val !== b.selectedBrands[index])) return false;
-  return TYPE_ORDER.every(type => a.discCounts[type] === b.discCounts[type]);
-}
-
-function loadSavedBag() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(BAG_STATE_KEY));
-    if (!stored || !settingsMatch(stored.settings, currentSettings())) return false;
-    const bag = stored.bag.map(discFromKey).filter(Boolean);
-    if (bag.length !== TYPE_ORDER.reduce((sum, type) => sum + discCounts[type], 0)) return false;
-    currentBag = bag;
-    lastBagSettings = stored.settings;
-    return true;
-  } catch (error) {
-    return false;
+function loadBag() {
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(BAG_STATE_KEY)); } catch {}
+  if (Array.isArray(stored?.bag)) {
+    currentBag = stored.bag.map(discFromKey).filter(Boolean);
+    kept = new Set(stored.kept || []);
+    const brands = (stored.settings?.selectedBrands || []).filter(b => ALL_BRANDS.includes(b));
+    if (brands.length) selectedBrands = new Set(brands);
+    if (stored.settings?.dist !== dist) dropLoose();
   }
+  fitBag();
+  saveCurrentBag();
 }
 
 function saveCurrentBag() {
-  localStorage.setItem(BAG_STATE_KEY, JSON.stringify({
-    settings: currentSettings(),
-    bag: currentBag.map(discKey),
-  }));
+  try {
+    localStorage.setItem(BAG_STATE_KEY, JSON.stringify({ settings: currentSettings(), bag: currentBag.map(discKey), kept: [...kept] }));
+  } catch {}
 }
 
-function loadBag() {
-  if (!loadSavedBag()) {
-    currentBag = getBag();
-    lastBagSettings = currentSettings();
-    saveCurrentBag();
-  }
+// Everything but the kept discs goes; fitBag() then picks new ones.
+function dropLoose() { currentBag = currentBag.filter(isKept); }
+function isKept(d) { return kept.has(discKey(d)); }
+function keptCount(type) { return currentBag.filter(d => d.type === type && isKept(d)).length; }
+
+// Make the bag match the counts, brands and distance, touching no more discs than that takes.
+function fitBag() {
+  const usable = applyBrandFilter(DISCS);
+  currentBag = TYPE_ORDER.flatMap(type => {
+    const pool = usable.filter(d => d.type === type);
+    return fitType(type, currentBag.filter(d => pool.includes(d)), discCounts[type], dist, pool, isKept);
+  });
+  kept = new Set(currentBag.map(discKey).filter(k => kept.has(k)));
 }
 
-// Pick n random discs from pool; returns all if pool is smaller
-function pickN(pool, n) {
-  if (!n || !pool.length) return [];
-  return [...pool].sort(() => Math.random() - 0.5).slice(0, n);
+// Every change goes through here: make it, fit the bag to it, save, draw, offer Undo.
+function change(text, edit) {
+  const before = snapshot();
+  edit();
+  commit();
+  offerUndo(text, () => restore(before));
+}
+function commit() {
+  fitBag();
+  saveCurrentBag();
+  persistSettings();
+  if (window._saveSettings) window._saveSettings();
+  render();
+}
+function snapshot() {
+  return { dist, counts: { ...discCounts }, brands: [...selectedBrands], bag: [...currentBag], kept: [...kept] };
+}
+function restore(was) {
+  setDist(was.dist);
+  Object.assign(discCounts, was.counts);
+  selectedBrands = new Set(was.brands);
+  currentBag = was.bag;
+  kept = new Set(was.kept);
+  commit();
 }
 
-// Lookup table for 5-disc distribution across 5 stability tiers (vos/os/ne/us/vus)
-// indexed by distance 100–500 in 25ft steps
-const DIST_TABLE = [
-  [0,0,1,1,3],[0,0,1,1,3],[0,0,1,2,2],[0,0,1,2,2],[0,0,2,1,2],
-  [0,0,2,2,1],[0,1,1,1,2],[0,1,1,2,1],[0,1,2,1,1],[0,2,1,1,1],
-  [0,2,1,1,1],[1,1,1,1,1],[1,1,1,1,1],[1,1,1,2,0],[1,1,2,1,0],
-  [1,2,1,1,0],[1,2,1,1,0]
-];
-
-const PUTTER_TABLE = [
-  { maxDist: 175, counts: [0, 0, 1, 1, 1] },
-  { maxDist: 250, counts: [0, 1, 1, 0, 1] },
-  { maxDist: Infinity, counts: [0, 1, 1, 1, 0] },
-];
-
-function getPutterDistribution(dist, n) {
-  if (n <= 0) return { vos: 0, os: 0, ne: 0, us: 0, vus: 0 };
-  if (n === 1) return { vos: 0, os: 0, ne: 1, us: 0, vus: 0 };
-
-  const tier = PUTTER_TABLE.find(entry => dist <= entry.maxDist).counts;
-  if (n === 3) {
-    return { vos: tier[0], os: tier[1], ne: tier[2], us: tier[3], vus: tier[4] };
-  }
-
-  // For other putter counts, use the same proportions and round toward the center.
-  const counts = tier.map(v => Math.floor(v / 3 * n));
-  const rem = n - counts.reduce((a, b) => a + b, 0);
-  const order = [2, 1, 3, 0, 4];
-  for (let i = 0; i < rem; i++) {
-    counts[order[i]]++;
-  }
-  return { vos: counts[0], os: counts[1], ne: counts[2], us: counts[3], vus: counts[4] };
+function setDist(val) {
+  dist = val;
+  document.getElementById('back-slider').value = dist;
+  document.getElementById('back-out').textContent = dist;
 }
 
-function getDistribution(dist, n) {
-  if (n <= 0) return { vos: 0, os: 0, ne: 0, us: 0, vus: 0 };
-  if (n === 1) return { vos: 0, os: 0, ne: 1, us: 0, vus: 0 };
-
-  const idx = Math.min(16, Math.max(0, Math.round((dist - 100) / 25)));
-  const base = DIST_TABLE[idx];
-
-  if (n === 5) return { vos: base[0], os: base[1], ne: base[2], us: base[3], vus: base[4] };
-
-  // Scale proportionally from the 5-disc ratios, rounding to sum exactly to n
-  const counts = base.map(v => Math.floor(v / 5 * n));
-  const rem = n - counts.reduce((a, b) => a + b, 0);
-  base.map((v, i) => ({ i, f: v / 5 * n - counts[i] }))
-    .sort((a, b) => b.f - a.f)
-    .slice(0, rem)
-    .forEach(({ i }) => counts[i]++);
-
-  return { vos: counts[0], os: counts[1], ne: counts[2], us: counts[3], vus: counts[4] };
-}
-
-function getBag() {
-  const eligible = applyBrandFilter(DISCS);
-
-  const byType = type => eligible.filter(d => d.type === type);
-  const byStab = (pool, s) => pool.filter(d => d.stability === s);
-
-  const selectCategory = type => {
-    const pool = byType(type);
-    const distCounts = type === 'putter'
-      ? getPutterDistribution(dist, discCounts[type])
-      : getDistribution(dist, discCounts[type]);
-    const { vos, os, ne, us, vus } = distCounts;
-    const selected = [];
-    const usedKeys = new Set();
-
-    const vosPool = byStab(pool, "very overstable");
-    const osPool  = byStab(pool, "overstable");
-    const nePool  = byStab(pool, "neutral");
-    const usPool  = byStab(pool, "understable");
-    const vusPool = byStab(pool, "very understable");
-
-    // Pick n discs trying each pool in order, filling any shortfall from the next
-    const pickWithFallback = (n, ...pools) => {
-      const picked = [];
-      for (const p of pools) {
-        if (picked.length >= n) break;
-        const available = p.filter(d => !usedKeys.has(discKey(d)));
-        const batch = pickN(available, n - picked.length);
-        batch.forEach(d => usedKeys.add(discKey(d)));
-        picked.push(...batch);
-      }
-      return picked;
-    };
-
-    selected.push(...pickWithFallback(vos, vosPool, osPool, nePool));
-
-    let primaryOsPool;
-    if (type === 'putter' && dist >= 450) {
-      primaryOsPool = vosPool.length > 0 && Math.random() < 0.5 ? vosPool : osPool;
-    } else {
-      primaryOsPool = osPool;
-    }
-    selected.push(...pickWithFallback(os, primaryOsPool, vosPool, nePool));
-
-    selected.push(...pickWithFallback(ne, nePool, osPool, usPool));
-    selected.push(...pickWithFallback(us, usPool, nePool));
-    selected.push(...pickWithFallback(vus, vusPool, usPool, nePool));
-
-    return selected;
-  };
-
-  return [
-    ...selectCategory("putter"),
-    ...selectCategory("midrange"),
-    ...selectCategory("fairway"),
-    ...selectCategory("distance"),
-  ];
-}
- 
 const discCounts = { putter: 3, midrange: 5, fairway: 5, distance: 5 };
 const COUNT_MIN = 0, COUNT_MAX = 12;
 const STEPPER_IDS = { putter: ['put-dec','put-inc'], midrange: ['mid-dec','mid-inc'], fairway: ['fw-dec','fw-inc'], distance: ['dist-dec','dist-inc'] };
@@ -1118,42 +1037,42 @@ const STEPPER_IDS = { putter: ['put-dec','put-inc'], midrange: ['mid-dec','mid-i
     const s = JSON.parse(localStorage.getItem('bagCreatorSettings'));
     if (!s) return;
     if (s.dist != null) {
-      dist = s.dist;
-      document.getElementById('back-slider').value = dist;
-      document.getElementById('back-out').textContent = dist;
+      setDist(s.dist);
     }
     if (s.discCounts) {
       ['putter','midrange','fairway','distance'].forEach(t => {
         if (s.discCounts[t] != null) setCount(t, s.discCounts[t]);
       });
-      document.getElementById('total-count').value =
-        discCounts.putter + discCounts.midrange + discCounts.fairway + discCounts.distance;
     }
   } catch(e) {}
 })();
 
 function setCount(type, val) {
-  discCounts[type] = Math.max(COUNT_MIN, Math.min(COUNT_MAX, val));
-  document.getElementById(`count-${type}`).textContent = discCounts[type];
-  const [decId, incId] = STEPPER_IDS[type];
-  document.getElementById(decId).disabled = discCounts[type] <= COUNT_MIN;
-  document.getElementById(incId).disabled = discCounts[type] >= COUNT_MAX;
+  discCounts[type] = Math.max(COUNT_MIN, keptCount(type), Math.min(COUNT_MAX, val));
+}
+
+function renderCounts() {
+  TYPE_ORDER.forEach(type => {
+    document.getElementById(`count-${type}`).textContent = discCounts[type];
+    const [decId, incId] = STEPPER_IDS[type];
+    document.getElementById(decId).disabled = discCounts[type] <= Math.max(COUNT_MIN, keptCount(type));
+    document.getElementById(incId).disabled = discCounts[type] >= COUNT_MAX;
+  });
+  document.getElementById('total-count').value = TYPE_ORDER.reduce((sum, type) => sum + discCounts[type], 0);
 }
 
 function setTotalCount(total) {
   const clamped = Math.max(0, Math.min(35, total));
-  document.getElementById('total-count').value = clamped;
   const putters = Math.max(0, Math.floor(clamped / 4) - 1);
   const rest = clamped - putters;
   const each3 = Math.floor(rest / 3);
   const rem3 = rest % 3;
-  setCount('putter',   putters);
-  setCount('midrange', each3);
-  setCount('fairway',  each3 + (rem3 >= 2 ? 1 : 0));
-  setCount('distance', each3 + (rem3 >= 1 ? 1 : 0));
-  render();
-  persistSettings();
-  if (window._saveSettings) window._saveSettings();
+  change('Bag size changed', () => {
+    setCount('putter',   putters);
+    setCount('midrange', each3);
+    setCount('fairway',  each3 + (rem3 >= 2 ? 1 : 0));
+    setCount('distance', each3 + (rem3 >= 1 ? 1 : 0));
+  });
 }
 
 function adjustTotal(delta) {
@@ -1163,12 +1082,7 @@ function adjustTotal(delta) {
 }
 
 function adjustCount(type, delta) {
-  setCount(type, discCounts[type] + delta);
-  document.getElementById('total-count').value =
-    discCounts.putter + discCounts.midrange + discCounts.fairway + discCounts.distance;
-  render();
-  persistSettings();
-  if (window._saveSettings) window._saveSettings();
+  change(`${TYPE_LABEL[type]}: ${discCounts[type] + delta}`, () => setCount(type, discCounts[type] + delta));
 }
 
 function persistSettings() {
@@ -1192,23 +1106,19 @@ function updateBrandFilterButtons() {
 }
 
 function setBrandFilter(filter) {
-  if (selectedBrands.has(filter)) {
-    selectedBrands.delete(filter);
-    if (selectedBrands.size === 0) selectedBrands = new Set(ALL_BRANDS);
-  } else {
-    selectedBrands.add(filter);
-  }
-  updateBrandFilterButtons();
-  render();
+  const name = document.getElementById(`filter-${filter}`).textContent;
+  const off = selectedBrands.has(filter);
+  const last = off && selectedBrands.size === 1;
+  change(last ? 'All brands on' : `${name} ${off ? 'off' : 'on'}`, () => {
+    if (last) selectedBrands = new Set(ALL_BRANDS);
+    else if (off) selectedBrands.delete(filter);
+    else selectedBrands.add(filter);
+  });
 }
 
 function render() {
-  const settings = currentSettings();
-  if (!currentBag.length || !settingsMatch(settings, lastBagSettings)) {
-    currentBag = getBag();
-    lastBagSettings = settings;
-    saveCurrentBag();
-  }
+  renderCounts();
+  updateBrandFilterButtons();
 
   const bag = currentBag;
   const output = document.getElementById("bag-output");
@@ -1236,7 +1146,7 @@ function render() {
             const stab = { label: d.stability, class: d.stability.replace(/ /g, '-') };
             const fadeVal = d.fade !== undefined ? d.fade : (d.fare || 1);
             return `
-              <div class="disc-card">
+              <div class="disc-card${isKept(d) ? ' kept' : ''}">
                 <div class="card-top">
                   <span class="brand-badge ${d.brand}">${d.brand === 'innova' ? 'Innova' : d.brand === 'discraft' ? 'Discraft' : d.brand === 'trilogy' ? 'Trilogy' : d.brand === 'mvp' ? 'MVP' : d.brand === 'discmania' ? 'Discmania' : d.brand === 'prodigy' ? 'Prodigy' : d.brand}</span>
                   <span class="stability-tag ${stab.class}">${stab.label}</span>
@@ -1244,7 +1154,8 @@ function render() {
                 <div class="disc-title-row">
                   <div class="disc-name">${d.name}</div>
                   <div class="disc-actions">
-                    <button type="button" class="refresh-btn" data-key="${discKey(d)}" data-type="${d.type}" data-stability="${d.stability}" title="Swap this disc">
+                    <button type="button" class="keep-btn" data-key="${discKey(d)}" aria-pressed="${isKept(d)}" aria-label="Keep ${d.name}" title="Kept discs stay when the bag changes">${isKept(d) ? 'Kept' : 'Keep'}</button>
+                    <button type="button" class="refresh-btn" data-key="${discKey(d)}" title="${isKept(d) ? 'Kept discs are not swapped' : 'Swap this disc'}" aria-label="Swap ${d.name}"${isKept(d) ? ' disabled' : ''}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M23 4v6h-6" />
                         <path d="M1 20v-6h6" />
@@ -1287,43 +1198,47 @@ document.getElementById('mobile-tabs').addEventListener('click', e => {
   render();
 });
 
+// The bag follows the slider as it moves; Undo goes back to where the drag began.
+let slideFrom = null;
 document.getElementById("back-slider").addEventListener("input", e => {
-  dist = parseInt(e.target.value);
-  document.getElementById("back-out").textContent = dist;
-  render();
-  persistSettings();
-  if (window._saveSettings) window._saveSettings();
+  slideFrom ??= snapshot();
+  setDist(parseInt(e.target.value));
+  dropLoose();
+  commit();
+});
+document.getElementById("back-slider").addEventListener("change", () => {
+  const before = slideFrom;
+  slideFrom = null;
+  if (before && before.dist !== dist) offerUndo(`Distance: ${dist} ft`, () => restore(before));
 });
 
-function refreshDisc(button) {
-  const type = button.dataset.type;
-  const stability = button.dataset.stability;
-  const currentKey = button.dataset.key;
-  const currentKeys = new Set(currentBag.map(discKey));
-  currentKeys.delete(currentKey);
-  const stabilities = type === 'putter' && dist >= 450 &&
-    (stability === 'overstable' || stability === 'very overstable')
+function swapDisc(key) {
+  const index = currentBag.findIndex(d => discKey(d) === key);
+  const disc = currentBag[index];
+  if (!disc || isKept(disc)) return;
+  const stabilities = disc.type === 'putter' && dist >= 450 && ['overstable', 'very overstable'].includes(disc.stability)
     ? ['overstable', 'very overstable']
-    : [stability];
+    : [disc.stability];
   const pool = applyBrandFilter(DISCS).filter(d =>
-    d.type === type &&
-    stabilities.includes(d.stability) &&
-    !currentKeys.has(discKey(d)) &&
-    discKey(d) !== currentKey
-  );
-  if (!pool.length) return;
-  const replacement = pool[Math.floor(Math.random() * pool.length)];
-  const index = currentBag.findIndex(d => discKey(d) === currentKey);
-  if (index === -1) return;
-  currentBag[index] = replacement;
-  saveCurrentBag();
-  render();
+    d.type === disc.type && stabilities.includes(d.stability) && !currentBag.includes(d));
+  if (!pool.length) { offerUndo(`No other ${disc.stability} disc to swap ${disc.name} for`); return; }
+  const next = pool[Math.floor(Math.random() * pool.length)];
+  change(`${disc.name} swapped for ${next.name}`, () => { currentBag[index] = next; });
 }
 
 document.getElementById('bag-output').addEventListener('click', event => {
-  const button = event.target.closest('.refresh-btn');
-  if (button) refreshDisc(button);
+  const button = event.target.closest('button[data-key]');
+  if (!button) return;
+  const { key } = button.dataset;
+  if (button.matches('.refresh-btn')) { swapDisc(key); return; }
+  dismissUndo(); // it would take the Keep back too
+  if (!kept.delete(key)) kept.add(key);
+  saveCurrentBag();
+  render();
+  document.querySelector(`.keep-btn[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 });
+
+document.getElementById('new-bag-btn').addEventListener('click', () => change('New bag', dropLoose));
 
 // ── ADD TO BAG MODAL ────────────────────────────────────────────────
 const STAB_LABEL = { "very overstable": "Very OS", "overstable": "Overstable", "neutral": "Neutral", "understable": "Understable", "very understable": "Very US" };
@@ -1404,18 +1319,8 @@ document.getElementById('filter-discmania').addEventListener('click', () => setB
 document.getElementById('filter-prodigy').addEventListener('click', () => setBrandFilter('prodigy'));
 
 
-document.getElementById('total-count').addEventListener('input', e => {
-  const total = Math.max(0, Math.min(35, parseInt(e.target.value) || 0));
-  const putters = Math.max(0, Math.floor(total / 4) - 1);
-  const rest = total - putters;
-  const each3 = Math.floor(rest / 3);
-  const rem3 = rest % 3;
-  setCount('putter',   putters);
-  setCount('midrange', each3);
-  setCount('fairway',  each3 + (rem3 >= 2 ? 1 : 0));
-  setCount('distance', each3 + (rem3 >= 1 ? 1 : 0));
-  render();
-});
+// On change, not on every key: typing 20 over 18 would pass through 2 and throw the bag away.
+document.getElementById('total-count').addEventListener('change', e => setTotalCount(parseInt(e.target.value) || 0));
 
 loadBag();
 render();
@@ -1434,22 +1339,22 @@ render();
 
   function applySettings(s) {
     if (!s) return;
-    const before = currentSettings();
+    const before = JSON.stringify(currentSettings()), distBefore = dist;
     if (s.dist != null) {
-      dist = s.dist;
-      document.getElementById('back-slider').value = dist;
-      document.getElementById('back-out').textContent = dist;
+      setDist(s.dist);
     }
     if (s.discCounts) {
       ['putter','midrange','fairway','distance'].forEach(t => {
         if (s.discCounts[t] != null) setCount(t, s.discCounts[t]);
       });
-      document.getElementById('total-count').value =
-        discCounts.putter + discCounts.midrange + discCounts.fairway + discCounts.distance;
     }
     persistSettings();
-    if (!settingsMatch(before, currentSettings())) {
-      currentBag = []; lastBagSettings = null; render();
+    if (before !== JSON.stringify(currentSettings())) {
+      dismissUndo();
+      if (dist !== distBefore) dropLoose();
+      fitBag();
+      saveCurrentBag();
+      render();
     }
   }
 
@@ -1523,11 +1428,11 @@ render();
   const STEPS = [
     { icon: '🥏', title: 'Welcome to Bag Builder', text: 'This tool recommends the right discs for your skill level based on how far you throw. Use the pages at the top to navigate between the Bag Builder, My Bag, and the Disc Archive.' },
     { icon: '📏', title: 'Distance Slider', text: 'Drag the slider to your max throwing distance. Shorter throwers get more understable, forgiving discs. Longer throwers get faster, more overstable discs that handle power.' },
-    { icon: '🏷️', title: 'Brand Filters', text: 'Click a brand button (Innova, Discraft, Trilogy, MVP) to show only discs from that brand. Click it again to add other brands back. All brands are active by default.' },
+    { icon: '🏷️', title: 'Brand Filters', text: 'Tap a brand to turn it off: only its discs are replaced. Tap it again to turn it back on. All brands are on by default.' },
     { icon: '🔢', title: 'Bag Size & Disc Counts', text: 'Set the total number of discs in your bag, or use the +/− buttons to adjust each category individually: Throwing Putters, Midranges, Fairway Drivers, and Distance Drivers.' },
     { icon: '🃏', title: 'Reading a Disc Card', text: 'Each card shows the brand, stability rating, and four flight numbers — Speed · Glide · Turn · Fade. Higher speed discs need more power. Negative turn means the disc curves right early (for RHBH). Higher fade means a stronger finish left.' },
-    { icon: '🔄', title: 'Swapping Discs', text: 'Click the circular arrow icon on any disc card to swap it for a different disc of the same stability. Click "Buy" to search for that disc at an online retailer.' },
-    { icon: '➕', title: 'Add to My Bag', text: 'Click "Add Discs to My Bag" to choose which recommended discs to save to your personal bag. You can select all or just a few. Sign in first so your bag is saved to your account.' },
+    { icon: '🔄', title: 'Swap and Keep', text: 'The circular arrows swap a disc for another of the same stability. "Keep" holds on to a disc while you change everything else, and "New bag" picks new discs for the rest. After any change you have 5 seconds to undo.' },
+    { icon: '➕', title: 'Add to My Bag', text: 'Click "Add Discs to My Bag" to choose which recommended discs to save to your personal bag. You can select all or just a few. Your bag is saved on this device, or to your account when you are signed in.' },
   ];
   let cur = 0;
   function render() {
