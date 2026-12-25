@@ -447,6 +447,25 @@
     .save-status { font-size: 12px; color: var(--muted); transition: color 0.2s; }
     .save-status.saved { color: var(--accent); }
 
+    /* SHARED BAG (?bag= link, read only) */
+    .shared-bar { display: none; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
+    .shared-bar a.action-btn { display: inline-flex; align-items: center; text-decoration: none; }
+    .shared-note:empty, #save-copy-btn[hidden], body.unreadable :is(.bag-actions, .shared-only p) { display: none; }
+    .shared-note { font-size: 14px; color: var(--midrange); }
+    .shared-only { display: none; }
+    body.shared .shared-only { display: block; }
+    body.shared .shared-bar { display: flex; }
+    body.shared :is(.own-only, .auth-banner, .browser-panel, .bag-right) { display: none !important; }
+    body.shared .main-layout { grid-template-columns: minmax(0, 1fr); }
+
+    /* CONFIRM */
+    .ask { margin: auto; width: calc(100% - 2rem); max-width: 380px; padding: 1.5rem; background: var(--bg2); color: var(--text); border: 1px solid var(--border2); border-radius: var(--r-lg); }
+    .ask::backdrop { background: rgba(0,0,0,0.65); }
+    .ask h2 { font-family: 'Barlow Condensed', sans-serif; font-size: 20px; font-weight: 700; margin-bottom: 0.5rem; }
+    .ask p { font-size: 14px; line-height: 1.5; color: var(--muted); }
+    .ask-btns { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.25rem; }
+    .ask-yes { color: #f85149; border-color: rgba(248,81,73,0.4); background: rgba(248,81,73,0.08); }
+
     /* MOBILE */
     @media (max-width: 500px) {
     }
@@ -555,13 +574,17 @@
   <a class="mobile-menu-link" href="login.html" id="nav-auth-mobile">Sign In</a>
 </div>
 
-<div class="hero">
+<div class="hero shared-only">
+  <h1>SHARED <em>BAG</em></h1>
+  <p>Look it over, then save a copy to make it yours.</p>
+</div>
+<div class="hero own-only">
   <h1>BUILD YOUR <em>CUSTOM</em> BAG</h1>
   <p>Hand-pick every disc and share your exact setup with a link.</p>
 </div>
 
 <div class="auth-banner" id="auth-banner">
-  <span>Sign in to save your bag and access it from any device.</span>
+  <span id="auth-banner-text">Saved on this device. Sign in to use it anywhere.</span>
   <a href="login.html">Sign In</a>
 </div>
 
@@ -607,6 +630,11 @@
 
   <!-- BAG -->
   <div class="bag-panel">
+    <div class="shared-bar">
+      <button class="action-btn share-btn" id="save-copy-btn" type="button">Save a copy</button>
+      <a class="action-btn" href="custom-bag.html">Go to my bag</a>
+      <span class="shared-note" id="shared-note" role="status"></span>
+    </div>
     <div class="bag-selector-row" id="bag-selector-row" style="display:none">
       <div class="bag-selector-wrap" id="bag-selector-wrap">
         <button class="bag-selector-btn" id="bag-selector-btn" type="button">
@@ -657,6 +685,7 @@
 <script src="supabase-config.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2" integrity="sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u" crossorigin="anonymous"></script>
 <script src="discs.js"></script>
+<script src="bag-store.js"></script>
 <script src="bag-card.js"></script>
 <script>
 const TYPE_ORDER = ['putter','midrange','fairway','distance'];
@@ -666,32 +695,11 @@ const BRAND_LABEL = { innova:'Innova', discraft:'Discraft', trilogy:'Trilogy', m
 const STAB_CLASS  = { 'very overstable':'very-overstable', 'overstable':'overstable', 'neutral':'neutral', 'understable':'understable', 'very understable':'very-understable' };
 const STAB_SHORT  = { 'very overstable':'Very OS', 'overstable':'Overstable', 'neutral':'Neutral', 'understable':'Understable', 'very understable':'Very US' };
 
-function discKey(d) { return `${d.brand}|${d.type}|${d.name}`; }
-
-function encodeBag(bag) {
-  return bag.map(d => DISCS.indexOf(d)).filter(i => i !== -1).join('-');
-}
-function decodeBag(str) {
-  try {
-    // New format: hyphen-separated indices
-    if (/^\d[\d-]*$/.test(str)) {
-      return str.split('-').map(i => DISCS[parseInt(i)]).filter(Boolean);
-    }
-    // Legacy base64 format
-    const keys = JSON.parse(atob(str));
-    return keys.flatMap(key => {
-      const [brand, type, ...rest] = key.split('|');
-      const name = rest.join('|');
-      const d = DISCS.find(d => d.brand === brand && d.type === type && d.name === name);
-      return d ? [d] : [];
-    });
-  } catch { return []; }
-}
-
 let myBag = [];
 let myBagIds = [];   // parallel to myBag — unique per disc instance
 let _nextId = 1;
 const newId = () => String(_nextId++);
+let fcAssignments = {}; // flight chart spots: { [disc instance id]: arrowKey }
 
 // Multi-bag state (signed-in users only)
 let bags = [];            // [{ id, name, discs:[keys], fcPositions:{idx:arrowKey} }]
@@ -706,22 +714,26 @@ function getActiveBag() { return bags.find(b => b.id === activeBagId) || null; }
 let profileDist = null;
 const urlParam = new URLSearchParams(location.search).get('bag');
 const urlAdd   = new URLSearchParams(location.search).get('add');
-if (urlParam) { myBag = decodeBag(urlParam); myBagIds = myBag.map(() => newId()); }
+
+// A ?bag= link opens read only. While it is open nothing may save: myBag holds someone else's discs.
+let sharedView = !!urlParam;
+const sharedDiscs = urlParam ? decodeBag(urlParam) : [];
+let ready = false;        // we know whose page this is and their bag is loaded; no edits before that
+let loadError = false;    // the account's bag didn't load: saving now would replace it with an empty one
+if (sharedView) { myBag = [...sharedDiscs]; myBagIds = myBag.map(() => newId()); }
 
 let searchQuery = '';
 let selectedType = 'all';
 let selectedBrand = 'all';
 
-function updateURL() {
-  const encoded = myBag.length ? `?bag=${encodeBag(myBag)}` : '';
-  history.replaceState(null, '', location.pathname + encoded);
-}
+const cleanURL = () => history.replaceState(null, '', location.pathname);
 
 // ── Supabase auth + database ──────────────────────────────
 supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { detectSessionInUrl: true }
 });
 let currentUser = null;
+let deviceSaveFailed = false;
 let currentPrefs = {};
 
 function getUserLabel(user) {
@@ -748,6 +760,9 @@ function updateAuthUI() {
     if (navAuthM) { navAuthM.textContent = 'Sign Out'; navAuthM.href = '#'; navAuthM.onclick = e => { e.preventDefault(); signOutAndRedirect(supabase, 'index.html'); }; }
   } else {
     banner.style.display  = 'flex';
+    document.getElementById('auth-banner-text').textContent = deviceSaveFailed
+      ? "This browser won't save your bag. Sign in to keep it."
+      : 'Saved on this device. Sign in to use it anywhere.';
     if (navProfile)  navProfile.style.display  = 'none';
     if (navProfileM) navProfileM.style.display = 'none';
     if (navAuth)  { navAuth.textContent  = 'Sign In'; navAuth.href  = 'login.html?from=custom-bag.html'; navAuth.onclick  = null; }
@@ -760,101 +775,100 @@ function _getAuthToken() {
   try { return (key && JSON.parse(localStorage.getItem(key)))?.access_token ?? null; } catch { return null; }
 }
 
-function decodeBagKeysToDiscs(keys) {
-  return (keys || []).flatMap(key => {
-    const [brand, type, ...rest] = key.split('|');
-    const d = DISCS.find(d => d.brand === brand && d.type === type && d.name === rest.join('|'));
-    return d ? [d] : [];
-  });
-}
-
-function loadActiveBagIntoState() {
-  const active = getActiveBag();
-  if (!active) { myBag = []; myBagIds = []; fcAssignments = {}; return; }
-  myBag = decodeBagKeysToDiscs(active.discs);
+// Show a stored bag, { discs, fcPositions }: the active account bag or the device bag.
+function loadIntoState(bag) {
+  myBag = keysToDiscs(bag?.discs);
   myBagIds = myBag.map(() => newId());
   fcAssignments = {};
-  Object.entries(active.fcPositions || {}).forEach(([idx, arrowKey]) => {
+  Object.entries(bag?.fcPositions || {}).forEach(([idx, arrowKey]) => {
     const id = myBagIds[parseInt(idx)];
     if (id) fcAssignments[id] = arrowKey;
   });
-  try { localStorage.setItem('bc_fc_assignments', JSON.stringify(fcAssignments)); } catch {}
+}
+function loadActiveBagIntoState() { loadIntoState(getActiveBag()); }
+
+// The opposite: the bag on screen in the stored shape.
+function stateToBag() {
+  const fcPositions = {};
+  myBagIds.forEach((id, idx) => { if (fcAssignments[id]) fcPositions[idx] = fcAssignments[id]; });
+  return { discs: myBag.map(discKey), fcPositions };
 }
 
 function syncStateIntoActiveBag() {
   const active = getActiveBag();
-  if (!active) return;
-  active.discs = myBag.map(discKey);
-  const fp = {};
-  myBagIds.forEach((id, idx) => { if (fcAssignments[id]) fp[idx] = fcAssignments[id]; });
-  active.fcPositions = fp;
+  if (active && !sharedView) Object.assign(active, stateToBag());
+}
+
+// Discs picked in the builder (?add=); ones already in the bag are not doubled.
+function addFromBuilder() {
+  if (!urlAdd || sharedView) return;
+  const have = new Set(myBag.map(discKey));
+  const added = decodeBag(urlAdd).filter(d => !have.has(discKey(d)));
+  cleanURL();
+  if (!added.length) return;
+  myBag.push(...added);
+  added.forEach(() => myBagIds.push(newId()));
+  persist();
+}
+
+// The link turned out to be the visitor's own bag: open it as theirs, editable.
+function openAsOwn() {
+  sharedView = false;
+  cleanURL();
 }
 
 async function loadFromDB() {
+  loadError = false;
   try {
     const token = _getAuthToken();
-    if (!token) { render(); return; }
+    if (!token) throw new Error('no auth token');
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/bags?user_id=eq.${currentUser.id}&select=bag,prefs&limit=1`,
       { headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${token}` } }
     );
-    if (!res.ok) { render(); return; }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = await res.json();
-    const data = rows[0] ?? null;
-    const urlBagDiscs = myBag.length ? myBag.map(discKey) : null;
+    const data = rows[0] ?? {};
+    const p = data.prefs || {};
+    currentPrefs = p;
+    if (p.avatarColor || p.avatarPhoto) {
+      const initial = getUserLabel(currentUser)[0]?.toUpperCase() || '?';
+      applyAvatarBadge(p.avatarColor, p.avatarPhoto, initial);
+    }
+    if (p.dist) profileDist = parseInt(p.dist);
 
-    if (data) {
-      const p = data.prefs || {};
-      currentPrefs = p;
-      if (p.avatarColor || p.avatarPhoto) {
-        const initial = getUserLabel(currentUser)[0]?.toUpperCase() || '?';
-        applyAvatarBadge(p.avatarColor, p.avatarPhoto, initial);
-      }
-      if (p.dist) profileDist = parseInt(p.dist);
-
-      if (Array.isArray(p.bags) && p.bags.length > 0) {
-        bags = p.bags.map(b => ({
-          id: b.id || newBagId(),
-          name: b.name || 'My Bag',
-          discs: Array.isArray(b.discs) ? b.discs : [],
-          fcPositions: b.fcPositions || {}
-        }));
-        bags.forEach(b => { const m = String(b.id).match(/^b(\d+)$/); if (m) _nextBagId = Math.max(_nextBagId, parseInt(m[1]) + 1); });
-        activeBagId = (p.activeBagId && bags.find(b => b.id === p.activeBagId)) ? p.activeBagId : bags[0].id;
-      } else {
-        const id = newBagId();
-        bags = [{
-          id,
-          name: 'My Bag',
-          discs: Array.isArray(data.bag) ? data.bag : [],
-          fcPositions: p.fcPositions || {}
-        }];
-        activeBagId = id;
-      }
+    if (Array.isArray(p.bags) && p.bags.length > 0) {
+      bags = p.bags.map(b => ({
+        id: b.id || newBagId(),
+        name: b.name || 'My Bag',
+        discs: Array.isArray(b.discs) ? b.discs : [],
+        fcPositions: b.fcPositions || {}
+      }));
+      bags.forEach(b => { const m = String(b.id).match(/^b(\d+)$/); if (m) _nextBagId = Math.max(_nextBagId, parseInt(m[1]) + 1); });
+      activeBagId = (p.activeBagId && bags.find(b => b.id === p.activeBagId)) ? p.activeBagId : bags[0].id;
     } else {
-      const id = newBagId();
-      bags = [{ id, name: 'My Bag', discs: urlBagDiscs || [], fcPositions: {} }];
-      activeBagId = id;
+      activeBagId = newBagId();
+      bags = [{ id: activeBagId, name: 'My Bag', discs: Array.isArray(data.bag) ? data.bag : [], fcPositions: p.fcPositions || {} }];
     }
 
-    loadActiveBagIntoState();
+    const mine = sharedView && sharedDiscs.length &&
+      [getActiveBag(), ...bags].find(b => sameDiscs(keysToDiscs(b.discs), sharedDiscs));
+    if (mine) { activeBagId = mine.id; openAsOwn(); }
+    if (!sharedView) loadActiveBagIntoState();
+    ready = true;
+    addFromBuilder();
+  } catch (e) {
+    console.error('DB load error:', e);
+    loadError = true;
+  }
+  render();
+}
 
-    if (urlAdd) {
-      const toAdd = decodeBag(urlAdd);
-      const existingKeys = new Set(myBag.map(discKey));
-      const merged = toAdd.filter(d => !existingKeys.has(discKey(d)));
-      myBag.push(...merged);
-      merged.forEach(() => myBagIds.push(newId()));
-      if (merged.length) await saveToDB();
-      const cleanUrl = location.pathname + (myBag.length ? `?bag=${encodeBag(myBag)}` : '');
-      history.replaceState(null, '', cleanUrl);
-    } else if (!data && urlBagDiscs) {
-      await saveToDB();
-    }
-
-    updateURL();
-    render();
-  } catch (e) { console.error('DB load error:', e); render(); }
+// Save after a change: to the account, or on this device when signed out.
+function persist() {
+  if (sharedView) return;
+  if (currentUser) scheduleSave();
+  else { deviceSaveFailed = !writeDeviceBag(stateToBag()); updateAuthUI(); }
 }
 
 let saveTimeout;
@@ -862,27 +876,30 @@ function scheduleSave() {
   if (!currentUser) return;
   clearTimeout(saveTimeout);
   const s = document.getElementById('save-status');
-  if (s) { s.textContent = 'Saving…'; s.className = 'save-status'; }
-  saveTimeout = setTimeout(async () => {
-    const err = await saveToDB();
-    if (s) {
-      if (err) {
-        s.textContent = 'Save failed: ' + err;
-        s.className = 'save-status';
-        s.style.color = '#f85149';
-        setTimeout(() => { s.textContent = ''; s.style.color = ''; }, 4000);
-      } else {
-        s.textContent = 'Saved';
-        s.className = 'save-status saved';
-        s.style.color = '';
-        setTimeout(() => { s.textContent = ''; }, 2000);
-      }
-    }
-  }, 1200);
+  s.textContent = 'Saving…'; s.className = 'save-status';
+  saveTimeout = setTimeout(flushSave, 1200);
+}
+async function flushSave() {
+  clearTimeout(saveTimeout);
+  saveTimeout = null;
+  const s = document.getElementById('save-status');
+  const err = await saveToDB();
+  if (err) {
+    s.textContent = 'Save failed: ' + err;
+    s.className = 'save-status';
+    s.style.color = '#f85149';
+    setTimeout(() => { s.textContent = ''; s.style.color = ''; }, 4000);
+  } else {
+    s.textContent = 'Saved';
+    s.className = 'save-status saved';
+    s.style.color = '';
+    setTimeout(() => { s.textContent = ''; }, 2000);
+  }
 }
 
 async function saveToDB() {
-  if (!currentUser) return null;
+  if (!currentUser || sharedView) return null;
+  if (!ready) return 'your bag has not loaded, please reload the page';
   const token = _getAuthToken();
   if (!token) return 'No auth token — please sign out and back in';
   syncStateIntoActiveBag();
@@ -927,21 +944,17 @@ async function applyAuthState(user) {
   currentUser = user;
   updateAuthUI();
   if (currentUser) {
-    if (!wasUser) await loadFromDB();
-  } else if (!_authApplied) {
-    myBag = [];
-    myBagIds = [];
+    if (!wasUser) { ready = false; await loadFromDB(); }
+  } else if (wasUser || !_authApplied) {
     bags = [];
     activeBagId = null;
     profileDist = null;
-    if (urlAdd) {
-      const toAdd = decodeBag(urlAdd);
-      myBag.push(...toAdd);
-      toAdd.forEach(() => myBagIds.push(newId()));
-      const cleanUrl = location.pathname + (myBag.length ? `?bag=${encodeBag(myBag)}` : '');
-      history.replaceState(null, '', cleanUrl);
-    }
-    updateURL();
+    loadError = false;
+    const device = readDeviceBag();
+    if (sharedView && sharedDiscs.length && sameDiscs(keysToDiscs(device.discs), sharedDiscs)) openAsOwn();
+    if (!sharedView) loadIntoState(device);
+    ready = true;
+    addFromBuilder();
     render();
   }
   _authApplied = true;
@@ -964,22 +977,21 @@ function showUndo() { clearBtn.style.display = 'none'; undoBtn.style.display = '
 function hideUndo() { clearBtn.style.display = ''; undoBtn.style.display = 'none'; lastClearedBag = null; }
 
 function addDisc(disc) {
+  if (!ready) return;
   myBag.push(disc);
   myBagIds.push(newId());
   hideUndo();
-  updateURL();
-  scheduleSave();
+  persist();
   render();
 }
 
 function incrementDisc(key) {
   const disc = DISCS.find(d => discKey(d) === key);
-  if (!disc) return;
+  if (!disc || !ready) return;
   myBag.push(disc);
   myBagIds.push(newId());
   hideUndo();
-  updateURL();
-  scheduleSave();
+  persist();
   render();
 }
 
@@ -988,8 +1000,7 @@ function decrementDisc(key) {
   if (idx === -1) return;
   myBag.splice(idx, 1);
   myBagIds.splice(idx, 1);
-  updateURL();
-  scheduleSave();
+  persist();
   render();
 }
 
@@ -1043,6 +1054,22 @@ function renderBag() {
     `<strong>${myBag.length}</strong> disc${myBag.length !== 1 ? 's' : ''}`;
 
   const display = document.getElementById('bag-display');
+  if (loadError && !sharedView) {
+    display.innerHTML = `<div class="bag-empty">
+      <h2>Your bag didn't load</h2>
+      <p>Nothing was lost. Check your connection and reload the page.</p>
+      <button class="action-btn" type="button" onclick="location.reload()">Reload</button>
+    </div>`;
+    return;
+  }
+  if (sharedView && !myBag.length) {
+    display.innerHTML = `<div class="bag-empty">
+      <h2>This bag link can't be read</h2>
+      <p>It may have been cut off. Ask for the link again.</p>
+    </div>`;
+    return;
+  }
+  if (!ready && !myBag.length) { display.innerHTML = '<div class="bag-empty"><p>Loading your bag…</p></div>'; return; }
   if (!myBag.length) {
     display.innerHTML = `<div class="bag-empty">
       <div class="bag-empty-icon">🥏</div>
@@ -1063,16 +1090,16 @@ function renderBag() {
       </div>
       <div class="bag-disc-grid" data-type="${type}">
         ${typeEntries.map(({ d, i }) => `
-          <div class="bag-disc" draggable="true" data-bag-idx="${i}" data-type="${type}">
+          <div class="bag-disc" ${sharedView ? '' : 'draggable="true" '}data-bag-idx="${i}" data-type="${type}">
             <div class="bag-disc-top">
               <div class="bag-disc-badges">
                 <span class="brand-badge ${d.brand}">${BRAND_LABEL[d.brand] || d.brand}</span>
                 <span class="stab-tag ${STAB_CLASS[d.stability]}">${STAB_SHORT[d.stability]}</span>
               </div>
-              <div style="display:flex;gap:3px;align-items:center;flex-shrink:0">
+              ${sharedView ? '' : `<div style="display:flex;gap:3px;align-items:center;flex-shrink:0">
                 <button class="fc-disc-btn" data-fc-disc-type="${d.type}" data-fc-disc-name="${d.name.replace(/"/g,'&quot;')}" data-fc-disc-id="${myBagIds[i]}" title="Assign to flight chart"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,12 5,7 9,9 13,4"/><polyline points="10,4 13,4 13,7"/></svg></button>
                 <button class="remove-btn" data-key="${discKey(d)}" title="Remove">✕</button>
-              </div>
+              </div>`}
             </div>
             <div class="bag-disc-name">${d.name}</div>
             <div class="bag-disc-flights">
@@ -1089,13 +1116,24 @@ function renderBag() {
   display.innerHTML = `<div class="bag-groups">${groups}</div>`;
 }
 
+// Yes/no question in the page's own dialog. Esc and Cancel mean no.
+function askFirst(title, text, yes) {
+  const dlg = document.getElementById('ask');
+  document.getElementById('ask-title').textContent = title;
+  document.getElementById('ask-text').textContent = text;
+  document.getElementById('ask-yes').textContent = yes;
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise(done => dlg.addEventListener('close', () => done(dlg.returnValue === 'yes'), { once: true }));
+}
+
 let editingBagId  = null;
 let deletingBagId = null;
 
 function renderBagSelector() {
   const row = document.getElementById('bag-selector-row');
   if (!row) return;
-  if (!currentUser || !bags.length) { row.style.display = 'none'; return; }
+  if (!currentUser || !bags.length || sharedView) { row.style.display = 'none'; return; }
   row.style.display = '';
   const active = getActiveBag();
   document.getElementById('active-bag-name').textContent = active?.name || 'My Bag';
@@ -1155,7 +1193,6 @@ async function switchToBag(id) {
   activeBagId = id;
   loadActiveBagIntoState();
   hideUndo();
-  updateURL();
   render();
   closeBagDropdown();
   await saveToDB();
@@ -1196,9 +1233,8 @@ function cancelRenameInline() {
   renderBagDropdown();
 }
 
-function createNewBag() {
-  if (!currentUser) return;
-  syncStateIntoActiveBag();
+// Add a bag to the account and open it. Not saved yet: the caller saves.
+function addBag(name, discs = [], fcPositions = {}) {
   // Lock in the legacy single-bag public flag into a per-bag map BEFORE we
   // switch active bag — otherwise the new bag would inherit "public" via the
   // legacy fallback (data.bag tracks whichever bag is active).
@@ -1206,11 +1242,17 @@ function createNewBag() {
     currentPrefs.publicBags = { [activeBagId]: true };
   }
   const id = newBagId();
-  bags.push({ id, name: `Bag ${bags.length + 1}`, discs: [], fcPositions: {} });
+  bags.push({ id, name, discs, fcPositions });
   activeBagId = id;
   loadActiveBagIntoState();
+  return id;
+}
+
+function createNewBag() {
+  if (!currentUser || !ready) return;
+  syncStateIntoActiveBag();
+  const id = addBag(`Bag ${bags.length + 1}`);
   hideUndo();
-  updateURL();
   render();
   startRenameInline(id);
   saveToDB();
@@ -1241,7 +1283,6 @@ async function confirmDeleteInline() {
     activeBagId = bags[0].id;
     loadActiveBagIntoState();
     hideUndo();
-    updateURL();
     render();
   } else {
     renderBagSelector();
@@ -1250,7 +1291,31 @@ async function confirmDeleteInline() {
   await saveToDB();
 }
 
+function renderSharedBar() {
+  document.body.classList.toggle('shared', sharedView);
+  if (!sharedView) return;
+  document.title = 'Shared bag — Bag Creator';
+  document.body.classList.toggle('unreadable', !sharedDiscs.length);
+  document.getElementById('save-copy-btn').hidden = !sharedDiscs.length;
+}
+
+// Keep the shared bag: a new bag in the account, or the device bag when signed out.
+document.getElementById('save-copy-btn').addEventListener('click', async () => {
+  if (!sharedView) return;
+  if (loadError) { showSharedNote('Your account didn\'t load. Reload the page and try again.'); return; }
+  if (!ready) return;
+  const mine = currentUser ? 0 : keysToDiscs(readDeviceBag().discs).length;
+  if (mine && !await askFirst(`Replace your bag of ${mine} disc${mine !== 1 ? 's' : ''}?`,
+    'This device keeps one bag while you are signed out. Sign in first to keep both.', 'Replace my bag')) return;
+  openAsOwn();
+  document.title = 'My Bag — Bag Creator';
+  if (currentUser) { addBag('Shared bag', sharedDiscs.map(discKey)); render(); await flushSave(); }
+  else { loadIntoState({ discs: sharedDiscs.map(discKey) }); persist(); render(); }
+});
+function showSharedNote(text) { document.getElementById('shared-note').textContent = text; }
+
 function render() {
+  renderSharedBar();
   renderBrowser();
   renderBag();
   renderBagSelector();
@@ -1315,7 +1380,7 @@ bagDisplay.addEventListener('drop', e => {
   const insertAt = insertBefore ? adjustedTo : adjustedTo + 1;
   myBag.splice(insertAt, 0, disc);
   myBagIds.splice(insertAt, 0, discId);
-  scheduleSave();
+  persist();
   render();
 });
 
@@ -1375,7 +1440,7 @@ document.getElementById('share-img-btn').addEventListener('click', async e => {
   btn.disabled = true;
   label.textContent = 'Making…';
   const bag = getActiveBag();
-  const res = await shareBagImage({ owner: (bag && bag.name) || 'My Bag', bagName: null, discs: myBag, host: location.host, title: 'My Disc Golf Bag' }).catch(() => 'failed');
+  const res = await shareBagImage({ owner: sharedView ? 'Shared Bag' : (bag && bag.name) || 'My Bag', bagName: null, discs: myBag, host: location.host, title: 'My Disc Golf Bag' }).catch(() => 'failed');
   label.textContent = res === 'saved' ? 'Saved' : res === 'failed' ? 'Try again' : 'Image';
   btn.disabled = false;
   if (res === 'saved' || res === 'failed') setTimeout(() => { label.textContent = 'Image'; }, 2000);
@@ -1388,7 +1453,7 @@ clearBtn.addEventListener('click', () => {
   lastClearedIds  = [...myBagIds];
   myBag = [];
   myBagIds = [];
-  updateURL();
+  persist();
   render();
   showUndo();
 });
@@ -1397,8 +1462,7 @@ undoBtn.addEventListener('click', () => {
   if (!lastClearedBag) return;
   myBag    = [...lastClearedBag];
   myBagIds = [...lastClearedIds];
-  updateURL();
-  scheduleSave();
+  persist();
   render();
   hideUndo();
 });
@@ -1437,6 +1501,16 @@ document.addEventListener('click', e => {
 render();
 </script>
 
+<dialog class="ask" id="ask" aria-labelledby="ask-title">
+  <form method="dialog">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <div class="ask-btns">
+      <button class="action-btn" value="">Cancel</button>
+      <button class="action-btn ask-yes" value="yes" id="ask-yes"></button>
+    </div>
+  </form>
+</dialog>
 <div class="help-overlay" id="help-overlay" style="display:none">
   <div class="help-dialog">
     <div class="help-header">
@@ -1721,14 +1795,6 @@ render();
     { color:'#a371f7', label:'Very Understable',  x:480 },
   ];
 
-  // fcAssignments: { [instanceId]: arrowKey } — one arrow per disc instance
-  let fcAssignments = JSON.parse(localStorage.getItem('bc_fc_assignments') || '{}');
-  function saveFcAssignments() {
-    localStorage.setItem('bc_fc_assignments', JSON.stringify(fcAssignments));
-    if (!currentUser) return;
-    saveToDB();
-  }
-
   function getArrowLabels() {
     const labels = {};
     myBagIds.forEach((id, bagIdx) => {
@@ -1901,7 +1967,7 @@ render();
     if (!g) return;
     // This instance moves to the new arrow (removes from its previous one automatically)
     fcAssignments[_fcAssignDisc.id] = g.dataset.arrow;
-    saveFcAssignments();
+    persist();
     _fcAssignDisc = null;
     document.getElementById('fc-chart')?.classList.remove('assign-mode');
     document.getElementById('fc-assign-banner')?.remove();
