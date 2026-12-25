@@ -12,7 +12,7 @@ function load() {
     setItem(k, v) { if (localStorage.full) throw new Error('QuotaExceededError'); saved[k] = v; },
     removeItem: k => { delete saved[k]; },
   };
-  const page = vm.runInNewContext(`${src}\n({ DISCS, discKey, encodeBag, decodeBag, sameDiscs, readDeviceBag, writeDeviceBag })`, { localStorage, atob });
+  const page = vm.runInNewContext(`${src}\n({ DISCS, discKey, encodeBag, decodeBag, sameDiscs, readDeviceBag, writeDeviceBag, discMatches, applyOrder, accountBags })`, { localStorage, atob });
   return { ...page, saved, localStorage };
 }
 const plain = v => JSON.parse(JSON.stringify(v)); // copy out of the vm realm for deepEqual
@@ -58,4 +58,34 @@ test('damaged or blocked storage reads as an empty bag and reports a failed save
   assert.deepEqual(plain(page.readDeviceBag()), { discs: [], fcPositions: {} });
   page.localStorage.full = true;
   assert.equal(page.writeDeviceBag({ discs: ['x'], fcPositions: {} }), false);
+});
+
+test('search ignores spaces and punctuation, takes words in any order, and knows the brand', () => {
+  const { DISCS, discMatches } = load();
+  const find = q => plain(DISCS.filter(d => discMatches(d, q)).map(d => d.name));
+  assert.ok(find('MD 3').includes('MD3'));
+  assert.ok(find('Teebird 3').includes('Teebird3'));
+  assert.ok(find('mx3').includes('MX-3'));
+  for (const q of ['Innova Roc', 'roc  innova']) {
+    assert.ok(find(q).includes('Roc'));
+    assert.ok(DISCS.filter(d => discMatches(d, q)).every(d => d.brand === 'innova'));
+  }
+  assert.equal(find('  ').length, DISCS.length);
+  assert.deepEqual(find('discraft teebird'), []);
+});
+
+test('reordering one type leaves the places of the other types alone', () => {
+  const { applyOrder } = load();
+  assert.deepEqual(plain(applyOrder(['p1', 'd1', 'p2', 'd2', 'p3'], ['p3', 'p1', 'p2'])), ['p3', 'd1', 'p1', 'd2', 'p2']);
+});
+
+test('an account row reads as bags, old single-bag rows and missing ones too', () => {
+  const { accountBags } = load();
+  const old = plain(accountBags({ bag: ['a'], prefs: { fcPositions: { 0: 'x' } } }));
+  assert.deepEqual(old, { bags: [{ id: 'b1', name: 'My Bag', discs: ['a'], fcPositions: { 0: 'x' } }], activeBagId: 'b1' });
+  assert.deepEqual(plain(accountBags(null)).bags[0].discs, []);
+  const two = { prefs: { activeBagId: 'b7', bags: [{ id: 'b2', name: 'A', discs: [] }, { id: 'b7', name: 'B', discs: ['c'] }] } };
+  assert.equal(accountBags(two).activeBagId, 'b7');
+  two.prefs.activeBagId = 'gone';
+  assert.equal(accountBags(two).activeBagId, 'b2');
 });

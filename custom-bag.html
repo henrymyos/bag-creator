@@ -97,7 +97,7 @@
     /* MAIN LAYOUT */
     .main-layout {
       display: grid;
-      grid-template-columns: 360px 1fr;
+      grid-template-columns: 360px minmax(0, 1fr);
       min-height: calc(100vh - 64px - 130px);
     }
 
@@ -173,7 +173,7 @@
     .disc-item:hover { background: rgba(255,255,255,0.03); }
     .disc-type-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
     .disc-item-info { flex: 1; min-width: 0; }
-    .disc-item-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .disc-item-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
     .disc-item-meta { display: flex; gap: 6px; align-items: center; margin-top: 2px; flex-wrap: wrap; }
     .disc-item-brand { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
     .disc-item-flights { display: flex; gap: 3px; }
@@ -189,7 +189,13 @@
     .no-results { padding: 2rem; text-align: center; color: var(--muted); font-size: 14px; }
 
     /* ── BAG PANEL ── */
-    .bag-panel { padding: 1.5rem 2rem 3rem; }
+    .bag-panel { padding: 1.5rem 2rem 3rem; scroll-margin-top: 64px; outline: none; }
+    .device-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.6rem 2rem; background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: 14px; }
+    .device-offer[hidden] { display: none; }
+    /* Phone: sticks to the bottom of the screen until the disc list ends and the bag begins. */
+    .to-bag { display: none; position: sticky; bottom: 0; z-index: 5; width: 100%; min-height: 48px; padding: 0 1.25rem; align-items: center; justify-content: space-between;
+      background: var(--surface-3); color: var(--accent); border: 0; border-top: 1px solid var(--border2); font: 600 14px 'Barlow', sans-serif; cursor: pointer; }
+    .to-bag strong { color: var(--text); }
     .bag-selector-row { margin-bottom: 0.85rem; }
     .bag-actions {
       display: grid;
@@ -303,8 +309,6 @@
       color: var(--muted); cursor: pointer; transition: all 0.15s;
     }
     .action-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.25); }
-    .undo-btn { border-color: rgba(210,153,34,0.4); color: var(--midrange); background: rgba(210,153,34,0.08); }
-    .undo-btn:hover { background: rgba(210,153,34,0.15); color: var(--midrange); border-color: rgba(210,153,34,0.5); }
     .share-btn { border-color: rgba(45,212,167,0.4); color: var(--accent); background: rgba(45,212,167,0.08); display: flex; align-items: center; gap: 6px; }
     .share-btn:hover { background: rgba(45,212,167,0.15); color: var(--accent); }
     .share-btn.copied { border-color: rgba(45,212,167,0.6); background: rgba(45,212,167,0.2); }
@@ -312,6 +316,7 @@
     .eval-btn:hover { background: rgba(88,166,255,0.15); border-color: rgba(88,166,255,0.5); color: var(--accent2); }
     .eval-overlay { position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;padding:1rem; }
     .eval-dialog { background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r-lg);width:100%;max-width:400px;overflow:hidden; }
+    #eval-close { margin-left:auto; }
     .eval-body { padding:1.5rem; }
     .eval-dist-label { display:block;font-size:12px;color:var(--muted);margin-bottom:0.6rem; }
     .eval-dist-ctrl { display:flex;align-items:center;gap:8px; }
@@ -337,7 +342,7 @@
     .fc-btn:hover { background:rgba(167,139,250,0.15);border-color:rgba(167,139,250,0.5);color:#a78bfa; }
     .fc-overlay { position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;padding:1rem; }
     .fc-dialog { background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r-lg);width:100%;max-width:720px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden; }
-    .fc-header { display:flex;align-items:center;padding:1rem 1.25rem;border-bottom:1px solid var(--border);flex-shrink:0; }
+    .fc-header { display:flex;align-items:center;gap:0.6rem;padding:1rem 1.25rem;border-bottom:1px solid var(--border);flex-shrink:0; }
     .fc-title { font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;flex:1; }
     .fc-body { padding:1.25rem;overflow-y:auto;flex:1; }
     .fc-section { margin-bottom:1.5rem; }
@@ -347,13 +352,13 @@
     .fc-card-name { font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;letter-spacing:0.04em;text-align:center; }
     .fc-card-nums { font-size:12px;color:var(--muted);text-align:center;letter-spacing:0.03em; }
     .fc-empty { text-align:center;color:var(--muted);font-size:14px;padding:2rem 0; }
-    .fc-throw-bar { display:flex;gap:4px;margin-right:0.75rem; }
+    .fc-throw-bar { display:flex;gap:4px; }
     .fc-throw-btn { padding:4px 12px;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;border-radius:5px;border:1px solid var(--border2);background:var(--bg3);color:var(--muted);cursor:pointer;transition:all 0.15s; }
     .fc-throw-btn.active { color:#58a6ff;border-color:rgba(88,166,255,0.4);background:rgba(88,166,255,0.08); }
     .fc-type-tabs { display:flex;gap:6px;flex-wrap:wrap;margin-bottom:1rem; }
     .fc-type-tab { padding:5px 12px;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;border-radius:5px;border:1px solid var(--border2);background:var(--bg3);color:var(--muted);cursor:pointer;transition:all 0.15s; }
     .fc-type-tab.active { color:var(--accent);border-color:rgba(45,212,167,0.4);background:rgba(45,212,167,0.08); }
-    .fc-disc-btn { width:20px;height:20px;border-radius:4px;border:1px solid var(--border2);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;flex-shrink:0; }
+    .fc-disc-btn { width:24px;height:24px;border-radius:4px;border:1px solid var(--border2);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;flex-shrink:0; }
     .fc-disc-btn:hover { background:rgba(167,139,250,0.15);border-color:rgba(167,139,250,0.4);color:#a78bfa; }
     .fc-assign-banner { display:flex;align-items:center;gap:0.5rem;background:rgba(167,139,250,0.1);border:1px solid rgba(167,139,250,0.35);border-radius:var(--r-sm);padding:0.55rem 0.9rem;margin-bottom:1rem;font-size:14px;color:#a78bfa; }
     .fc-assign-name { font-weight:700; }
@@ -378,24 +383,17 @@
     .group-title { font-family: 'Barlow Condensed', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
     .group-count { font-family: 'Barlow Condensed', sans-serif; font-size: 12px; color: var(--muted); }
 
-    .bag-disc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.75rem; }
+    .bag-disc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.75rem; }
     .bag-disc { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 0.85rem 0.9rem; transition: border-color 0.12s, opacity 0.12s; position: relative; }
-    .bag-disc[draggable] { cursor: grab; }
-    .bag-disc[draggable]:active { cursor: grabbing; }
-    .bag-disc.dragging { opacity: 0.3; }
-    .bag-disc.drop-before::before,
-    .bag-disc.drop-after::after {
-      content: '';
-      position: absolute;
-      top: 0; bottom: 0;
-      width: 3px;
-      background: var(--accent);
-      border-radius: 2px;
-      z-index: 2;
-    }
-    .bag-disc.drop-before::before { left: -7px; }
-    .bag-disc.drop-after::after { right: -7px; }
+    body:not(.shared) .bag-disc { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .bag-disc.dragging { opacity: 0.6; border-color: var(--accent); cursor: grabbing; }
     .bag-disc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-bottom: 0.5rem; }
+    .bag-disc-actions { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    /* For the keyboard: there when focused, dragging does the same with a pointer. */
+    .move-btn { position: absolute; top: -1px; right: 48px; width: var(--tap); height: var(--tap); z-index: 1; opacity: 0; pointer-events: none;
+      background: var(--surface-3); color: var(--text); border: 1px solid var(--border2); border-radius: var(--r-sm); font-size: 16px; }
+    .move-btn[data-move="1"] { right: -1px; }
+    .bag-disc:has(.move-btn:focus-visible) .move-btn { opacity: 1; pointer-events: auto; }
     .bag-disc-badges { display: flex; gap: 4px; flex-wrap: wrap; }
     .brand-badge { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; }
     .brand-badge.innova    { background: rgba(224,92,42,0.15);   color: var(--innova); }
@@ -411,7 +409,7 @@
     .stab-tag.understable     { background: rgba(88,166,255,0.15);  color: var(--accent2); }
     .stab-tag.very-understable { background: rgba(163,113,247,0.18); color: #b58df9; }
     .remove-btn {
-      width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--border2);
+      width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--border2);
       background: none; color: var(--muted); font-size: 12px; cursor: pointer;
       display: flex; align-items: center; justify-content: center; transition: all 0.15s; flex-shrink: 0;
     }
@@ -426,10 +424,10 @@
     }
     .qty-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.25); }
     .qty-count { font-size: 14px; font-weight: 700; color: var(--text); min-width: 18px; text-align: center; }
-    .bag-disc-flights { display: flex; gap: 4px; }
-    .fp { display: flex; flex-direction: column; align-items: center; background: var(--bg3); border-radius: 5px; padding: 3px 6px; min-width: 28px; }
+    .bag-disc-flights { display: grid; grid-template-columns: repeat(4, minmax(0, 40px)); gap: 4px; }
+    .fp { display: flex; flex-direction: column; align-items: center; background: var(--bg3); border-radius: 5px; padding: 3px 0; }
     .fp-val { font-family: 'Barlow Condensed', sans-serif; font-size: 14px; font-weight: 700; line-height: 1; }
-    .fp-lbl { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin-top: 1px; }
+    .fp-lbl { font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--muted); margin-top: 1px; }
 
     /* AUTH BANNER */
     .auth-banner {
@@ -470,11 +468,28 @@
     @media (max-width: 500px) {
     }
     @media (max-width: 800px) {
-      .main-layout { grid-template-columns: 1fr; }
-      .browser-panel { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .main-layout { grid-template-columns: minmax(0, 1fr); }
+      .browser-panel { position: static; height: auto; overflow: visible; border-right: none; border-bottom: 1px solid var(--border); }
+      .to-bag:not([hidden]) { display: flex; }
+      .undo-bar { --undo-bottom: 60px; }
       .disc-list { max-height: 320px; }
       .bag-panel { padding: 1.25rem 1.25rem 3rem; }
-      .bag-disc-grid { grid-template-columns: repeat(2, 1fr); }
+      .bag-disc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    /* Touch: 44 px areas with the same small icons. The card's two buttons become its footer. */
+    @media (pointer: coarse), (max-width: 800px) {
+      .qty-btn { width: var(--tap); height: var(--tap); }
+      :is(.eval-step-btn, .help-close, .search-clear, .bag-dropdown-action-btn, .fc-assign-cancel) { min-width: var(--tap); min-height: var(--tap); }
+      :is(.bag-selector-btn, .bag-new-btn, .bag-confirm-delete-btn, .fc-throw-btn, .fc-type-tab, .help-nav-btn) { min-height: var(--tap); }
+      .auth-banner a { display: inline-flex; align-items: center; min-height: var(--tap); }
+      .search-clear { right: 0; }
+      .bag-disc { display: flex; flex-direction: column; }
+      .bag-disc-top { display: contents; }
+      .bag-disc-badges { margin-bottom: 0.5rem; }
+      .bag-disc-actions { order: 1; gap: 0; margin: auto -0.9rem -0.85rem; padding-top: 0.6rem; }
+      .bag-disc-actions :is(.fc-disc-btn, .remove-btn) { flex: 1; height: var(--tap); border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+      .bag-disc-actions svg { width: 16px; height: 16px; }
+      .bag-disc-actions .remove-btn { font-size: 14px; border-left: 1px solid var(--border); }
     }
     @media (max-width: 900px) {
       .bag-actions {
@@ -588,6 +603,12 @@
   <a href="login.html">Sign In</a>
 </div>
 
+<div class="device-offer" id="device-offer" hidden>
+  <span id="device-offer-text"></span>
+  <button class="action-btn share-btn" id="device-offer-add" type="button">Add this bag to your account</button>
+  <button class="action-btn" id="device-offer-no" type="button">Not now</button>
+</div>
+
 <div class="main-layout">
 
   <!-- BROWSER -->
@@ -626,10 +647,11 @@
       </div>
     </div>
     <div class="disc-list" id="disc-list"></div>
+    <button class="to-bag" id="to-bag" type="button" hidden></button>
   </div>
 
   <!-- BAG -->
-  <div class="bag-panel">
+  <div class="bag-panel" id="bag-panel" tabindex="-1" aria-label="Your bag">
     <div class="shared-bar">
       <button class="action-btn share-btn" id="save-copy-btn" type="button">Save a copy</button>
       <a class="action-btn" href="custom-bag.html">Go to my bag</a>
@@ -670,7 +692,6 @@
       </div>
       <div class="bag-gap"></div>
       <div class="bag-right">
-        <button class="action-btn undo-btn" id="undo-btn" style="display:none">Undo</button>
         <button class="action-btn" id="clear-btn">Clear</button>
       </div>
     </div>
@@ -686,12 +707,12 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2" integrity="sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u" crossorigin="anonymous"></script>
 <script src="discs.js"></script>
 <script src="bag-store.js"></script>
+<script src="undo.js"></script>
 <script src="bag-card.js"></script>
 <script>
 const TYPE_ORDER = ['putter','midrange','fairway','distance'];
 const TYPE_LABEL = { putter:'Throwing Putters', midrange:'Midranges', fairway:'Fairway Drivers', distance:'Distance Drivers' };
 const TYPE_COLOR = { putter:'var(--putter)', midrange:'var(--midrange)', fairway:'var(--fairway)', distance:'var(--distance)' };
-const BRAND_LABEL = { innova:'Innova', discraft:'Discraft', trilogy:'Trilogy', mvp:'MVP', discmania:'Discmania', prodigy:'Prodigy' };
 const STAB_CLASS  = { 'very overstable':'very-overstable', 'overstable':'overstable', 'neutral':'neutral', 'understable':'understable', 'very understable':'very-understable' };
 const STAB_SHORT  = { 'very overstable':'Very OS', 'overstable':'Overstable', 'neutral':'Neutral', 'understable':'Understable', 'very understable':'Very US' };
 
@@ -770,13 +791,9 @@ function updateAuthUI() {
   }
 }
 
-function _getAuthToken() {
-  const key = Object.keys(localStorage).find(k => k.startsWith('sb-') && k.includes('-auth-token'));
-  try { return (key && JSON.parse(localStorage.getItem(key)))?.access_token ?? null; } catch { return null; }
-}
-
 // Show a stored bag, { discs, fcPositions }: the active account bag or the device bag.
 function loadIntoState(bag) {
+  dismissUndo(); // it belonged to the bag that was open
   myBag = keysToDiscs(bag?.discs);
   myBagIds = myBag.map(() => newId());
   fcAssignments = {};
@@ -806,9 +823,10 @@ function addFromBuilder() {
   const added = decodeBag(urlAdd).filter(d => !have.has(discKey(d)));
   cleanURL();
   if (!added.length) return;
-  myBag.push(...added);
-  added.forEach(() => myBagIds.push(newId()));
-  persist();
+  change(`${added.length} disc${added.length !== 1 ? 's' : ''} added`, () => {
+    myBag.push(...added);
+    added.forEach(() => myBagIds.push(newId()));
+  });
 }
 
 // The link turned out to be the visitor's own bag: open it as theirs, editable.
@@ -817,18 +835,50 @@ function openAsOwn() {
   cleanURL();
 }
 
+// Signed in, with a bag built on this device before. An empty account takes it in; otherwise
+// the page offers it as a new bag. The device copy goes only once the account has it.
+let deviceOffer = null;
+async function takeInDeviceBag() {
+  deviceOffer = null;
+  // login.html shows this page in a frame; the page itself does this after the redirect
+  if (sharedView || window !== window.top) return;
+  const device = readDeviceBag();
+  if (!device.discs.length) return;
+  if (bags.some(b => sameDiscs(keysToDiscs(b.discs), keysToDiscs(device.discs)))) { dropDeviceBag(); return; }
+  if (bags.length > 1 || bags[0].discs.length) {
+    if (!device.declined) deviceOffer = device;
+    return;
+  }
+  Object.assign(bags[0], { discs: device.discs, fcPositions: device.fcPositions });
+  loadActiveBagIntoState();
+  if (!await flushSave()) dropDeviceBag();
+}
+const dropDeviceBag = () => writeDeviceBag({ discs: [] });
+
+function renderDeviceOffer() {
+  document.getElementById('device-offer').hidden = !deviceOffer;
+  if (deviceOffer) document.getElementById('device-offer-text').textContent =
+    `This device has a bag of ${deviceOffer.discs.length} disc${deviceOffer.discs.length !== 1 ? 's' : ''} from before you signed in.`;
+}
+document.getElementById('device-offer-add').addEventListener('click', async () => {
+  const device = deviceOffer;
+  if (!device) return;
+  deviceOffer = null;
+  syncStateIntoActiveBag();
+  addBag('From this device', device.discs, device.fcPositions);
+  render();
+  if (!await flushSave()) dropDeviceBag();
+});
+document.getElementById('device-offer-no').addEventListener('click', () => {
+  if (deviceOffer) writeDeviceBag({ ...deviceOffer, declined: true });
+  deviceOffer = null;
+  render();
+});
+
 async function loadFromDB() {
   loadError = false;
   try {
-    const token = _getAuthToken();
-    if (!token) throw new Error('no auth token');
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/bags?user_id=eq.${currentUser.id}&select=bag,prefs&limit=1`,
-      { headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${token}` } }
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rows = await res.json();
-    const data = rows[0] ?? {};
+    const data = await fetchBagRow(currentUser.id) ?? {};
     const p = data.prefs || {};
     currentPrefs = p;
     if (p.avatarColor || p.avatarPhoto) {
@@ -837,25 +887,15 @@ async function loadFromDB() {
     }
     if (p.dist) profileDist = parseInt(p.dist);
 
-    if (Array.isArray(p.bags) && p.bags.length > 0) {
-      bags = p.bags.map(b => ({
-        id: b.id || newBagId(),
-        name: b.name || 'My Bag',
-        discs: Array.isArray(b.discs) ? b.discs : [],
-        fcPositions: b.fcPositions || {}
-      }));
-      bags.forEach(b => { const m = String(b.id).match(/^b(\d+)$/); if (m) _nextBagId = Math.max(_nextBagId, parseInt(m[1]) + 1); });
-      activeBagId = (p.activeBagId && bags.find(b => b.id === p.activeBagId)) ? p.activeBagId : bags[0].id;
-    } else {
-      activeBagId = newBagId();
-      bags = [{ id: activeBagId, name: 'My Bag', discs: Array.isArray(data.bag) ? data.bag : [], fcPositions: p.fcPositions || {} }];
-    }
+    ({ bags, activeBagId } = accountBags(data));
+    bags.forEach(b => { const m = String(b.id).match(/^b(\d+)$/); if (m) _nextBagId = Math.max(_nextBagId, parseInt(m[1]) + 1); });
 
     const mine = sharedView && sharedDiscs.length &&
       [getActiveBag(), ...bags].find(b => sameDiscs(keysToDiscs(b.discs), sharedDiscs));
     if (mine) { activeBagId = mine.id; openAsOwn(); }
     if (!sharedView) loadActiveBagIntoState();
     ready = true;
+    takeInDeviceBag();
     addFromBuilder();
   } catch (e) {
     console.error('DB load error:', e);
@@ -895,47 +935,16 @@ async function flushSave() {
     s.style.color = '';
     setTimeout(() => { s.textContent = ''; }, 2000);
   }
+  return err;
 }
+// Leaving within the 1.2 seconds used to lose the last change.
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimeout) flushSave(); });
 
 async function saveToDB() {
   if (!currentUser || sharedView) return null;
   if (!ready) return 'your bag has not loaded, please reload the page';
-  const token = _getAuthToken();
-  if (!token) return 'No auth token — please sign out and back in';
   syncStateIntoActiveBag();
-  const active = getActiveBag();
-  const mergedPrefs = {
-    ...currentPrefs,
-    bags: bags,
-    activeBagId: activeBagId,
-    fcPositions: active?.fcPositions || {}
-  };
-  currentPrefs = mergedPrefs;
-  const activeDiscs = active?.discs || myBag.map(discKey);
-  const ctrl = new AbortController();
-  const tid = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/bags?on_conflict=user_id`,
-      {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: {
-          'apikey': SUPABASE_ANON_KEY,
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'resolution=merge-duplicates,return=minimal'
-        },
-        body: JSON.stringify({ user_id: currentUser.id, bag: activeDiscs, prefs: mergedPrefs })
-      }
-    );
-    clearTimeout(tid);
-    if (!res.ok) { const t = await res.text(); return `HTTP ${res.status}: ${t}`; }
-    return null;
-  } catch (e) {
-    clearTimeout(tid);
-    return e.name === 'AbortError' ? 'Request timed out' : e.message;
-  }
+  return saveBagRow(currentUser.id, currentPrefs, bags, activeBagId);
 }
 
 let _authApplied = false;
@@ -948,6 +957,8 @@ async function applyAuthState(user) {
   } else if (wasUser || !_authApplied) {
     bags = [];
     activeBagId = null;
+    deviceOffer = null;
+    clearTimeout(saveTimeout); saveTimeout = null;
     profileDist = null;
     loadError = false;
     const device = readDeviceBag();
@@ -961,6 +972,12 @@ async function applyAuthState(user) {
 }
 supabase.auth.onAuthStateChange(async (event, session) => applyAuthState(session?.user ?? null));
 getSupabaseSession(supabase).then(session => applyAuthState(session?.user ?? null));
+// Another tab changed the device bag (the archive's Add): show it, or the next edit here would undo it.
+window.addEventListener('storage', e => {
+  if (e.key !== DEVICE_BAG_KEY || currentUser || sharedView || !ready) return;
+  loadIntoState(readDeviceBag());
+  render();
+});
 window.addEventListener('pageshow', e => {
   if (e.persisted) { window.location.reload(); return; }
   if (currentUser) loadNavAvatar(supabase, currentUser);
@@ -968,49 +985,54 @@ window.addEventListener('pageshow', e => {
 
 // ──────────────────────────────────────────────────────────
 
-let lastClearedBag = null;
-
-const clearBtn = document.getElementById('clear-btn');
-const undoBtn  = document.getElementById('undo-btn');
-
-function showUndo() { clearBtn.style.display = 'none'; undoBtn.style.display = ''; }
-function hideUndo() { clearBtn.style.display = ''; undoBtn.style.display = 'none'; lastClearedBag = null; }
-
-function addDisc(disc) {
-  if (!ready) return;
-  myBag.push(disc);
-  myBagIds.push(newId());
-  hideUndo();
+// Every edit to the bag goes through here: make it, save it, draw it, offer Undo.
+function change(text, edit) {
+  if (!ready || sharedView) return;
+  const before = [[...myBag], [...myBagIds], { ...fcAssignments }];
+  edit();
   persist();
   render();
+  offerUndo(text, () => {
+    [myBag, myBagIds, fcAssignments] = before;
+    persist();
+    render();
+  });
 }
 
-function incrementDisc(key) {
+function addDisc(key) {
   const disc = DISCS.find(d => discKey(d) === key);
-  if (!disc || !ready) return;
-  myBag.push(disc);
-  myBagIds.push(newId());
-  hideUndo();
-  persist();
-  render();
+  if (disc) change(`${disc.name} added`, () => { myBag.push(disc); myBagIds.push(newId()); });
 }
 
-function decrementDisc(key) {
-  const idx = myBag.findLastIndex(d => discKey(d) === key);
-  if (idx === -1) return;
-  myBag.splice(idx, 1);
-  myBagIds.splice(idx, 1);
-  persist();
-  render();
+// By position, not name: two of the same disc can hold different flight chart spots.
+function removeDisc(idx) {
+  if (idx !== -1) change(`${myBag[idx].name} removed`, () => { myBag.splice(idx, 1); myBagIds.splice(idx, 1); });
+}
+
+// Put the discs of one type in this order of ids; the other types stay where they are.
+function reorder(ids, moved) {
+  if (ids.every((id, i) => id === moved[i])) return;
+  const byId = new Map(myBagIds.map((id, i) => [id, myBag[i]]));
+  change('Order changed', () => {
+    myBagIds = applyOrder(myBagIds, moved);
+    myBag = myBagIds.map(id => byId.get(id));
+  });
+}
+function idsOfType(type) { return myBagIds.filter((id, i) => myBag[i].type === type); }
+function moveDisc(id, by) {
+  const ids = idsOfType(myBag[myBagIds.indexOf(id)].type);
+  const from = ids.indexOf(id), to = from + by;
+  if (to < 0 || to >= ids.length) return;
+  const moved = [...ids];
+  moved.splice(to, 0, ...moved.splice(from, 1));
+  reorder(ids, moved);
 }
 
 function renderBrowser() {
-  const q = searchQuery.toLowerCase();
   const filtered = DISCS.filter(d => {
     if (selectedType !== 'all' && d.type !== selectedType) return false;
     if (selectedBrand !== 'all' && d.brand !== selectedBrand) return false;
-    if (q && !d.name.toLowerCase().includes(q)) return false;
-    return true;
+    return discMatches(d, searchQuery);
   }).sort((a, b) => {
     const ti = TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type);
     return ti !== 0 ? ti : a.name.localeCompare(b.name);
@@ -1040,18 +1062,21 @@ function renderBrowser() {
       </div>
       ${qty > 0
         ? `<div class="disc-qty">
-            <button class="qty-btn qty-dec" data-key="${key}" aria-label="Remove one">−</button>
+            <button class="qty-btn qty-dec" data-key="${key}" data-focus="dec|${key}" aria-label="Remove one ${d.name}">−</button>
             <span class="qty-count">${qty}</span>
-            <button class="qty-btn qty-inc" data-key="${key}" aria-label="Add one">+</button>
+            <button class="qty-btn qty-inc" data-key="${key}" data-focus="add|${key}" aria-label="Add another ${d.name}">+</button>
           </div>`
-        : `<button class="add-btn" data-key="${key}" title="Add to bag">+</button>`}
+        : `<button class="add-btn" data-key="${key}" data-focus="add|${key}" title="Add to bag" aria-label="Add ${d.name}">+</button>`}
     </div>`;
   }).join('');
 }
 
 function renderBag() {
-  document.getElementById('bag-count').innerHTML =
-    `<strong>${myBag.length}</strong> disc${myBag.length !== 1 ? 's' : ''}`;
+  const count = `<strong>${myBag.length}</strong> disc${myBag.length !== 1 ? 's' : ''}`;
+  document.getElementById('bag-count').innerHTML = count;
+  const toBag = document.getElementById('to-bag');
+  toBag.hidden = !myBag.length;
+  toBag.innerHTML = `<span>${count}</span><span>View bag ↓</span>`;
 
   const display = document.getElementById('bag-display');
   if (loadError && !sharedView) {
@@ -1074,7 +1099,7 @@ function renderBag() {
     display.innerHTML = `<div class="bag-empty">
       <div class="bag-empty-icon">🥏</div>
       <h2>Your bag is empty</h2>
-      <p>Search and add discs from the browser on the left.</p>
+      <p>Search for a disc and tap + to add it.</p>
     </div>`;
     return;
   }
@@ -1090,15 +1115,17 @@ function renderBag() {
       </div>
       <div class="bag-disc-grid" data-type="${type}">
         ${typeEntries.map(({ d, i }) => `
-          <div class="bag-disc" ${sharedView ? '' : 'draggable="true" '}data-bag-idx="${i}" data-type="${type}">
+          <div class="bag-disc" data-id="${myBagIds[i]}">
             <div class="bag-disc-top">
               <div class="bag-disc-badges">
                 <span class="brand-badge ${d.brand}">${BRAND_LABEL[d.brand] || d.brand}</span>
                 <span class="stab-tag ${STAB_CLASS[d.stability]}">${STAB_SHORT[d.stability]}</span>
               </div>
-              ${sharedView ? '' : `<div style="display:flex;gap:3px;align-items:center;flex-shrink:0">
-                <button class="fc-disc-btn" data-fc-disc-type="${d.type}" data-fc-disc-name="${d.name.replace(/"/g,'&quot;')}" data-fc-disc-id="${myBagIds[i]}" title="Assign to flight chart"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,12 5,7 9,9 13,4"/><polyline points="10,4 13,4 13,7"/></svg></button>
-                <button class="remove-btn" data-key="${discKey(d)}" title="Remove">✕</button>
+              ${sharedView ? '' : `<div class="bag-disc-actions">
+                <button class="move-btn" data-move="-1" data-focus="up|${myBagIds[i]}" title="Move earlier" aria-label="Move ${d.name} earlier">←</button>
+                <button class="move-btn" data-move="1" data-focus="down|${myBagIds[i]}" title="Move later" aria-label="Move ${d.name} later">→</button>
+                <button class="fc-disc-btn" title="Assign to flight chart" aria-label="Assign ${d.name} to the flight chart"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,12 5,7 9,9 13,4"/><polyline points="10,4 13,4 13,7"/></svg></button>
+                <button class="remove-btn" title="Remove" aria-label="Remove ${d.name}">✕</button>
               </div>`}
             </div>
             <div class="bag-disc-name">${d.name}</div>
@@ -1192,7 +1219,6 @@ async function switchToBag(id) {
   syncStateIntoActiveBag();
   activeBagId = id;
   loadActiveBagIntoState();
-  hideUndo();
   render();
   closeBagDropdown();
   await saveToDB();
@@ -1252,7 +1278,6 @@ function createNewBag() {
   if (!currentUser || !ready) return;
   syncStateIntoActiveBag();
   const id = addBag(`Bag ${bags.length + 1}`);
-  hideUndo();
   render();
   startRenameInline(id);
   saveToDB();
@@ -1282,7 +1307,6 @@ async function confirmDeleteInline() {
   if (wasActive) {
     activeBagId = bags[0].id;
     loadActiveBagIntoState();
-    hideUndo();
     render();
   } else {
     renderBagSelector();
@@ -1315,74 +1339,119 @@ document.getElementById('save-copy-btn').addEventListener('click', async () => {
 function showSharedNote(text) { document.getElementById('shared-note').textContent = text; }
 
 function render() {
+  const focused = document.activeElement?.dataset.focus;
+  const inBag = document.activeElement?.closest('#bag-display');
   renderSharedBar();
+  renderDeviceOffer();
   renderBrowser();
   renderBag();
   renderBagSelector();
+  // Drawing replaced the button that was used; put keyboard focus back on it, or on what took its place.
+  if (focused) {
+    const find = f => document.querySelector(`[data-focus="${CSS.escape(f)}"]`);
+    (find(focused) || find(focused.replace('dec|', 'add|')))?.focus({ preventScroll: true });
+  } else if (inBag) document.getElementById('bag-panel').focus({ preventScroll: true });
 }
 
 // EVENTS
 document.getElementById('disc-list').addEventListener('click', e => {
-  const addBtn = e.target.closest('.add-btn');
-  if (addBtn) { const disc = DISCS.find(d => discKey(d) === addBtn.dataset.key); if (disc) addDisc(disc); return; }
-  const incBtn = e.target.closest('.qty-inc');
-  if (incBtn) { incrementDisc(incBtn.dataset.key); return; }
-  const decBtn = e.target.closest('.qty-dec');
-  if (decBtn) { decrementDisc(decBtn.dataset.key); return; }
+  const btn = e.target.closest('button[data-key]');
+  if (!btn) return;
+  const key = btn.dataset.key;
+  if (btn.matches('.qty-dec')) removeDisc(myBag.findLastIndex(d => discKey(d) === key));
+  else addDisc(key);
 });
 
 document.getElementById('bag-display').addEventListener('click', e => {
-  const removeBtn = e.target.closest('.remove-btn');
-  if (removeBtn) { decrementDisc(removeBtn.dataset.key); return; }
-  const fcDiscBtn = e.target.closest('.fc-disc-btn');
-  if (fcDiscBtn && window._openFC) { window._openFC(fcDiscBtn.dataset.fcDiscType, { name: fcDiscBtn.dataset.fcDiscName, id: fcDiscBtn.dataset.fcDiscId }); return; }
+  const btn = e.target.closest('.bag-disc button');
+  if (!btn) return;
+  const id = btn.closest('.bag-disc').dataset.id;
+  const idx = myBagIds.indexOf(id);
+  if (btn.matches('.remove-btn')) removeDisc(idx);
+  else if (btn.matches('.move-btn')) moveDisc(id, Number(btn.dataset.move));
+  else window._openFC(myBag[idx].type, { name: myBag[idx].name, id });
 });
 
-// Drag-to-reorder within type groups
-let _dragIdx = null, _dragType = null;
-const bagDisplay = document.getElementById('bag-display');
-
-bagDisplay.addEventListener('dragstart', e => {
-  const card = e.target.closest('[data-bag-idx]');
-  if (!card) return;
-  _dragIdx = parseInt(card.dataset.bagIdx);
-  _dragType = card.dataset.type;
-  e.dataTransfer.effectAllowed = 'move';
-  setTimeout(() => card.classList.add('dragging'), 0);
+document.getElementById('to-bag').addEventListener('click', () => {
+  const panel = document.getElementById('bag-panel');
+  panel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  panel.focus({ preventScroll: true });
 });
 
-bagDisplay.addEventListener('dragend', () => {
-  bagDisplay.querySelectorAll('.bag-disc').forEach(c => c.classList.remove('dragging', 'drop-before', 'drop-after'));
-  _dragIdx = null; _dragType = null;
-});
-
-bagDisplay.addEventListener('dragover', e => {
-  e.preventDefault();
-  const card = e.target.closest('[data-bag-idx]');
-  bagDisplay.querySelectorAll('.bag-disc').forEach(c => c.classList.remove('drop-before', 'drop-after'));
-  if (!card || card.dataset.type !== _dragType) return;
-  if (parseInt(card.dataset.bagIdx) === _dragIdx) return;
-  const rect = card.getBoundingClientRect();
-  card.classList.add(e.clientX < rect.left + rect.width / 2 ? 'drop-before' : 'drop-after');
-});
-
-bagDisplay.addEventListener('drop', e => {
-  e.preventDefault();
-  const card = e.target.closest('[data-bag-idx]');
-  if (!card || _dragIdx === null || card.dataset.type !== _dragType) return;
-  const toIdx = parseInt(card.dataset.bagIdx);
-  if (toIdx === _dragIdx) return;
-  const rect = card.getBoundingClientRect();
-  const insertBefore = e.clientX < rect.left + rect.width / 2;
-  const [disc] = myBag.splice(_dragIdx, 1);
-  const [discId] = myBagIds.splice(_dragIdx, 1);
-  const adjustedTo = toIdx > _dragIdx ? toIdx - 1 : toIdx;
-  const insertAt = insertBefore ? adjustedTo : adjustedTo + 1;
-  myBag.splice(insertAt, 0, disc);
-  myBagIds.splice(insertAt, 0, discId);
-  persist();
-  render();
-});
+// Drag a card to reorder within its type. The whole card is the handle: a mouse drags once it has
+// moved a little, a finger after a short hold, so a swipe still scrolls (as in Marvel Ranked).
+const HOLD_MS = 250;
+{
+  const display = document.getElementById('bag-display');
+  let busy = false, lifted = false; // a press is being watched; its card is moving
+  // Holds the page still under a lifted card. It must be listening before the touch starts.
+  display.addEventListener('touchmove', e => { if (lifted) e.preventDefault(); }, { passive: false });
+  // A long press would open Android's menu and end the drag.
+  display.addEventListener('contextmenu', e => { if (busy) e.preventDefault(); });
+  display.addEventListener('pointerdown', e => {
+    const card = e.target.closest('.bag-disc');
+    if (busy || sharedView || !card || e.button || !e.isPrimary || e.target.closest('button')) return;
+    const mouse = e.pointerType === 'mouse';
+    const grid = card.parentElement;
+    const order = () => [...grid.children].map(c => c.dataset.id);
+    const before = order();
+    busy = true;
+    const lift = () => {
+      clearTimeout(hold);
+      lifted = true;
+      card.classList.add('dragging');
+      if (!mouse) navigator.vibrate?.(12);
+    };
+    const hold = mouse ? 0 : setTimeout(lift, HOLD_MS);
+    const place = ev => {
+      // Reading order: a row further down comes later, and within a row the one to the right.
+      const next = [...grid.children].find(c => {
+        if (c === card) return false;
+        const b = c.getBoundingClientRect();
+        return ev.clientY < b.top || (ev.clientY <= b.bottom && ev.clientX < b.left + b.width / 2);
+      }) ?? null;
+      if (next !== card.nextElementSibling) grid.insertBefore(card, next);
+    };
+    // Held near the top or bottom of the screen, the page scrolls under the card.
+    let at = e, frame = 0, last = 0;
+    const edgeScroll = now => {
+      const edge = 80, top = 64 + edge, bottom = innerHeight - edge; // 64 = the sticky header
+      const into = at.clientY < top ? at.clientY - top : at.clientY > bottom ? at.clientY - bottom : 0;
+      if (into) { scrollBy(0, Math.max(-1, Math.min(1, into / edge)) * Math.min(now - last, 100)); place(at); }
+      last = now;
+      frame = requestAnimationFrame(edgeScroll);
+    };
+    const onMove = ev => {
+      if (ev.pointerId !== e.pointerId) return; // a second finger isn't this drag
+      if (mouse && !ev.buttons) return finish(ev); // the button came up where we couldn't see it
+      if (!lifted) {
+        if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < (mouse ? 5 : 10)) return;
+        if (!mouse) return finish(ev); // moved before the hold: a scroll
+        lift();
+      }
+      at = ev;
+      place(ev);
+      if (!frame) { last = performance.now(); frame = requestAnimationFrame(edgeScroll); }
+    };
+    const finish = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      cancelAnimationFrame(frame);
+      clearTimeout(hold);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      const dragged = lifted;
+      busy = lifted = false;
+      if (!dragged || !grid.isConnected) return; // redrawn mid-drag: nothing to commit
+      card.classList.remove('dragging');
+      if (ev.type === 'pointerup') reorder(before, order());
+      else render();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  });
+}
 
 document.getElementById('type-tabs').addEventListener('click', e => {
   const btn = e.target.closest('.type-tab');
@@ -1446,25 +1515,10 @@ document.getElementById('share-img-btn').addEventListener('click', async e => {
   if (res === 'saved' || res === 'failed') setTimeout(() => { label.textContent = 'Image'; }, 2000);
 });
 
-let lastClearedIds = [];
-clearBtn.addEventListener('click', () => {
-  if (!myBag.length) return;
-  lastClearedBag = [...myBag];
-  lastClearedIds  = [...myBagIds];
-  myBag = [];
-  myBagIds = [];
-  persist();
-  render();
-  showUndo();
-});
-
-undoBtn.addEventListener('click', () => {
-  if (!lastClearedBag) return;
-  myBag    = [...lastClearedBag];
-  myBagIds = [...lastClearedIds];
-  persist();
-  render();
-  hideUndo();
+document.getElementById('clear-btn').addEventListener('click', async () => {
+  const n = myBag.length;
+  if (!n || !await askFirst(n === 1 ? 'Clear 1 disc?' : `Clear all ${n} discs?`, 'You can undo it for 5 seconds.', 'Clear')) return;
+  change('Bag cleared', () => { myBag = []; myBagIds = []; });
 });
 
 document.getElementById('bag-selector-btn').addEventListener('click', e => { e.stopPropagation(); toggleBagDropdown(); });
@@ -1534,12 +1588,12 @@ render();
 (function() {
   const STEPS = [
     { icon: '🎒', title: 'My Bag', text: 'Build your own custom disc golf bag by hand-picking every disc. Browse discs on the left and your bag appears on the right, grouped by type.' },
-    { icon: '🔍', title: 'Browsing Discs', text: 'Use the search bar to find a disc by name. Filter by disc type (Putter, Midrange, Fairway, Distance) or by brand using the tabs. Click any disc in the list to add it to your bag.' },
-    { icon: '📋', title: 'Managing Your Bag', text: 'Your bag is shown on the right, grouped by disc type. Click the × button on any disc to remove it. The total disc count is shown at the top of the bag panel.' },
+    { icon: '🔍', title: 'Browsing Discs', text: 'Search by name, brand or both, like "MD 3" or "Innova Roc". Filter by disc type (Putter, Midrange, Fairway, Distance) or by brand using the tabs. Use + to add a disc to your bag.' },
+    { icon: '📋', title: 'Managing Your Bag', text: 'Your bag is shown on the right, grouped by disc type. Drag a disc to reorder it (on a phone, hold it first), or use ✕ to remove it. After any change you have 5 seconds to undo.' },
     { icon: '🔗', title: 'Share Your Bag', text: 'Click "Share Bag" to copy a link to your exact disc setup. Anyone with the link can view your bag layout, even without an account.' },
     { icon: '📊', title: 'Evaluate Your Bag', text: 'Click "Evaluate" to get a breakdown of how well your bag covers different shot types and distances based on your max throw distance. It scores your bag and highlights any gaps in coverage.' },
     { icon: '✈️', title: 'Flight Charts', text: 'Click "Flight Charts" to see a visual flight path chart for every disc in your bag. Each chart shows the expected trajectory based on the disc\'s speed, glide, turn, and fade ratings.' },
-    { icon: '💾', title: 'Saving Your Bag', text: 'Sign in to have your bag automatically saved to your account. Changes are saved a second after you add or remove a disc. Your bag will be waiting for you on any device when you log in.' },
+    { icon: '💾', title: 'Saving Your Bag', text: 'Your bag is saved on this device as you build it. Sign in to save it to your account and open it anywhere.' },
   ];
   let cur = 0;
   function render() {
@@ -1967,6 +2021,7 @@ render();
     if (!g) return;
     // This instance moves to the new arrow (removes from its previous one automatically)
     fcAssignments[_fcAssignDisc.id] = g.dataset.arrow;
+    dismissUndo(); // undoing the change before this one would drop the new spot
     persist();
     _fcAssignDisc = null;
     document.getElementById('fc-chart')?.classList.remove('assign-mode');

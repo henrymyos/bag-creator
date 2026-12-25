@@ -330,9 +330,9 @@
       font-weight: 700;
       color: var(--text);
       line-height: 1;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .disc-link {
       font-size: 12px;
@@ -348,6 +348,9 @@
       transition: background 0.15s;
       white-space: nowrap;
     }
+    .add-to-bag { flex-shrink: 0; min-width: 84px; min-height: var(--tap); padding: 0 12px; font: 600 14px 'Barlow', sans-serif; color: var(--accent); background: var(--accent-soft); border: 1px solid rgba(45,212,167,0.4); border-radius: var(--r-pill); cursor: pointer; }
+    .add-to-bag:hover { background: rgba(45,212,167,0.2); }
+    .disc-link { flex-shrink: 0; }
     .disc-link:hover { background: rgba(88,166,255,0.2); }
 
     .flight-row {
@@ -530,6 +533,8 @@
 <footer>Flight numbers: Speed · Glide · Turn · Fade &nbsp;|&nbsp; Data based on manufacturer specs</footer>
 
 <script src="discs.js"></script>
+<script src="bag-store.js"></script>
+<script src="undo.js"></script>
 <script>
 const TYPE_ORDER = ["putter","midrange","fairway","distance"];
 const TYPE_LABEL = { putter:"Throwing Putters", midrange:"Midranges", fairway:"Fairway Drivers", distance:"Distance Drivers" };
@@ -589,7 +594,7 @@ document.getElementById("f-stab-understable").addEventListener("click", () => to
 const searchInput = document.getElementById("search-input");
 const searchClear = document.getElementById("search-clear");
 searchInput.addEventListener("input", () => {
-  searchQuery = searchInput.value.trim().toLowerCase();
+  searchQuery = searchInput.value.trim();
   searchClear.style.display = searchQuery ? "block" : "none";
   render();
 });
@@ -610,6 +615,7 @@ function discCard(d) {
       </div>
       <div class="disc-title-row">
         <div class="disc-name">${d.name}</div>
+        <button class="add-to-bag" type="button" data-key="${discKey(d)}" aria-label="Add ${d.name} to my bag" title="Add to my bag">+ My bag</button>
         <a class="disc-link" href="https://1010discs.com/catalogsearch/result/?q=${encodeURIComponent(d.name)}&disc_type=" target="_blank" rel="noopener" aria-label="Buy ${d.name} at 1010 Discs" title="Buy"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></a>
       </div>
       <div class="flight-row">
@@ -633,7 +639,7 @@ function render() {
   const visible = DISCS.filter(d =>
     selectedBrands.has(d.brand) &&
     isStabilitySelected(d.stability) &&
-    (!searchQuery || d.name.toLowerCase().includes(searchQuery)));
+    discMatches(d, searchQuery));
 
   const content = document.getElementById("content");
 
@@ -683,7 +689,48 @@ render();
   supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { detectSessionInUrl: true }
 });
+  let currentUser = null;
+  const known = getSupabaseSession(supabase); // resolves once we know whose bag an Add goes to
+
+  // Change the bag My Bag would open: the account's active bag, or the one on this device.
+  // `edit` gets its list of disc keys. Returns null, or what went wrong.
+  async function editBag(edit) {
+    try {
+      await known;
+      if (!currentUser) {
+        const { discs, fcPositions } = readDeviceBag();
+        edit(discs);
+        return writeDeviceBag({ discs, fcPositions }) ? null : 'this browser blocks saving';
+      }
+      const row = await fetchBagRow(currentUser.id);
+      const { bags, activeBagId } = accountBags(row);
+      edit(bags.find(b => b.id === activeBagId).discs);
+      return await saveBagRow(currentUser.id, row?.prefs, bags, activeBagId);
+    } catch (e) { return e.message; }
+  }
+  let queue = Promise.resolve(); // one edit at a time: each reads the bag, then writes all of it
+  const inTurn = edit => queue = queue.then(() => editBag(edit));
+
+  document.getElementById('content').addEventListener('click', async e => {
+    const btn = e.target.closest('.add-to-bag');
+    if (!btn || btn.disabled) return;
+    const { key } = btn.dataset, name = key.split('|')[2];
+    btn.disabled = true;
+    const err = await inTurn(discs => discs.push(key));
+    btn.disabled = false;
+    if (err) { offerUndo(`${name} was not added: ${err}`); return; }
+    btn.textContent = 'Added';
+    setTimeout(() => { btn.textContent = '+ My bag'; }, 2000);
+    offerUndo(`${name} added to your bag`, async () => {
+      btn.textContent = '+ My bag';
+      // Added at the end, so taking the last one off moves no flight chart spot.
+      const err = await inTurn(discs => { if (discs.at(-1) === key) discs.pop(); });
+      if (err) offerUndo(`Undo didn't save: ${err}`);
+    });
+  });
+
   function applyAuthNav(user) {
+    currentUser = user;
     const navAuth     = document.getElementById('nav-auth');
     const navProfile  = document.getElementById('nav-profile');
     const navAuthM    = document.getElementById('nav-auth-mobile');
@@ -702,7 +749,7 @@ render();
     }
   }
   supabase.auth.onAuthStateChange((event, session) => applyAuthNav(session?.user ?? null));
-  getSupabaseSession(supabase).then(session => applyAuthNav(session?.user ?? null));
+  known.then(session => applyAuthNav(session?.user ?? null));
 })();
 </script>
 
@@ -728,10 +775,10 @@ render();
 <script>
 (function() {
   const STEPS = [
-    { icon: '📚', title: 'Disc Archive', text: 'Browse every disc in the database, organized by type and stability. Use the filters and search to narrow things down. This is a great place to research discs before adding them to your bag.' },
+    { icon: '📚', title: 'Disc Archive', text: 'Browse every disc in the database, organized by type and stability. Use the filters and search to narrow things down. Tap "+ My bag" on any disc to add it to your bag.' },
     { icon: '🏷️', title: 'Brand Filters', text: 'Click a brand button to show only discs from that brand. Click multiple brands to combine them. All brands are shown by default.' },
     { icon: '⚖️', title: 'Stability Filters', text: 'Filter by stability — from Very Overstable (strong left finish for RHBH) to Very Understable (turns right). Overstable discs are more wind-resistant. Understable discs are great for beginners and turnover shots.' },
-    { icon: '🔍', title: 'Search', text: 'Type in the search bar to find a disc by name. Search only matches disc names — not descriptions.' },
+    { icon: '🔍', title: 'Search', text: 'Search by name, brand or both, like "MD 3" or "Innova Roc". Descriptions are not searched.' },
     { icon: '🃏', title: 'Reading Disc Cards', text: 'Each card shows flight numbers: Speed (how fast the disc must be thrown), Glide (how long it stays in the air), Turn (early high-speed curve, negative = right for RHBH), and Fade (the end-of-flight left curve).' },
   ];
   let cur = 0;
